@@ -1,0 +1,251 @@
+package main
+
+import (
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/BurntSushi/toml"
+)
+
+// A tool is what niwa.toml describes: the project under test.
+type tool struct {
+	Name     string
+	Build    string   // runs on this computer, in the folder of niwa.toml
+	Files    []string // copied to /opt/NAME, which is on PATH
+	Prepare  string   // runs once per machine, and the result is saved
+	Checks   string   // folder of executables
+	Machines []string // what check runs on when no machine is named
+	dir      string
+}
+
+func loadTool() (*tool, error) {
+	dir, err := os.Getwd()
+	if err != nil {
+		return nil, err
+	}
+	for {
+		file := filepath.Join(dir, "niwa.toml")
+		if _, err := os.Stat(file); err == nil {
+			t := &tool{dir: dir}
+			meta, err := toml.DecodeFile(file, t)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", file, err)
+			}
+			if u := meta.Undecoded(); len(u) > 0 {
+				return nil, fmt.Errorf("%s: unknown key %s", file, u[0])
+			}
+			if t.Name == "" || strings.ContainsAny(t.Name, "/ '") {
+				return nil, fmt.Errorf("%s: name is missing or has a space, slash or quote", file)
+			}
+			return t, nil
+		}
+		if dir == filepath.Dir(dir) {
+			return nil, errors.New("no niwa.toml in this folder or above it")
+		}
+		dir = filepath.Dir(dir)
+	}
+}
+
+func (t *tool) build() error {
+	if t.Build == "" {
+		return nil
+	}
+	c := exec.Command("bash", "-euc", t.Build)
+	c.Dir, c.Stdout, c.Stderr = t.dir, os.Stderr, os.Stderr
+	if err := c.Run(); err != nil {
+		return fmt.Errorf("build: %w", err)
+	}
+	return nil
+}
+
+func (t *tool) push(m machine) error {
+	for _, f := range t.Files {
+		path := os.ExpandEnv(f)
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(t.dir, path)
+		}
+		tar := exec.Command("tar", "--no-xattrs", "-C", filepath.Dir(path), "-cf", "-", filepath.Base(path))
+		tar.Env = append(os.Environ(), "COPYFILE_DISABLE=1")
+		tar.Stderr = os.Stderr
+		out, err := tar.StdoutPipe()
+		if err != nil {
+			return err
+		}
+		if err := tar.Start(); err != nil {
+			return err
+		}
+		// Removing the old copy first lets a running program be replaced.
+		dir := "/opt/" + t.Name
+		err = m.ssh("sudo mkdir -p "+dir+" && sudo rm -rf "+quote(dir+"/"+filepath.Base(path))+" && sudo tar --no-same-owner -xf - -C "+dir+" && sudo chmod -R a+rX "+dir, out, os.Stderr, os.Stderr)
+		if err := errors.Join(err, tar.Wait()); err != nil {
+			return fmt.Errorf("copy %s to %s: %w", f, m, err)
+		}
+	}
+	return nil
+}
+
+// script runs one of the tool's executables on this computer, with the
+// machine's name as its argument and niwa on PATH.
+func (t *tool) script(m machine, path string) (string, error) {
+	self, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	c := exec.Command(path, string(m))
+	c.Dir = t.dir
+	c.Env = append(os.Environ(), "PATH="+filepath.Dir(self)+":"+os.Getenv("PATH"))
+	out, err := c.CombinedOutput()
+	return strings.TrimSpace(string(out)), err
+}
+
+// ready resets a machine to the state the tool's checks start from. The first
+// time it prepares the machine and saves it. A changed prepare script counts
+// as a first time.
+func (t *tool) ready(m machine) error {
+	if !m.exists() {
+		if err := m.create(); err != nil {
+			return err
+		}
+	}
+	tag := "base"
+	if t.Prepare != "" {
+		path := filepath.Join(t.dir, t.Prepare)
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		tag = fmt.Sprintf("%s-%x", t.Name, sha256.Sum256(b))[:len(t.Name)+9]
+		if !slices.Contains(m.tags(), tag) {
+			if err := errors.Join(m.reset("base"), t.push(m)); err != nil {
+				return err
+			}
+			if out, err := t.script(m, path); err != nil {
+				return fmt.Errorf("prepare failed on %s: %w\n%s", m, err, out)
+			}
+			for _, old := range m.tags() { // each takes about 1 GB
+				if strings.HasPrefix(old, t.Name+"-") {
+					if err := m.lima("snapshot", "delete", string(m), "--tag", old); err != nil {
+						return err
+					}
+				}
+			}
+			if err := m.save(tag); err != nil {
+				return err
+			}
+		}
+	}
+	if err := m.reset(tag); err != nil {
+		return err
+	}
+	return t.push(m)
+}
+
+func up(m machine) error {
+	t, err := loadTool()
+	if err != nil {
+		return err
+	}
+	if err := errors.Join(t.build(), t.ready(m)); err != nil {
+		return err
+	}
+	fmt.Println(m)
+	return nil
+}
+
+// check runs every check on every machine, or the named ones. Machines run at
+// the same time. Each check starts from a freshly reset machine.
+func check(args []string) error {
+	t, err := loadTool()
+	if err != nil {
+		return err
+	}
+	all, err := t.checks()
+	if err != nil {
+		return err
+	}
+	var names, machines []string
+	for _, a := range args {
+		if slices.Contains(all, a) {
+			names = append(names, a)
+		} else {
+			machines = append(machines, a)
+		}
+	}
+	if len(names) == 0 {
+		names = all
+	}
+	if len(machines) == 0 {
+		machines = t.Machines
+	}
+	if len(machines) == 0 {
+		return errors.New("name a machine, or list some under machines in niwa.toml")
+	}
+	if err := t.build(); err != nil {
+		return err
+	}
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	failed := 0
+	slots := make(chan struct{}, 3) // each machine takes 4 GB of memory
+	for _, name := range machines {
+		wg.Go(func() {
+			slots <- struct{}{}
+			defer func() { <-slots }()
+			unlock, lockErr := machine(name).lock()
+			if lockErr == nil {
+				defer unlock()
+			}
+			for _, c := range names {
+				start := time.Now()
+				err := lockErr
+				if err == nil {
+					err = t.ready(machine(name))
+				}
+				var out string
+				if err == nil {
+					out, err = t.script(machine(name), filepath.Join(t.dir, t.Checks, c))
+				}
+				mu.Lock()
+				verdict := "PASS"
+				if err != nil {
+					verdict = "FAIL"
+					failed++
+					out = strings.TrimSpace(out + "\n" + err.Error())
+				}
+				fmt.Printf("%s  %-10s %-18s %5.1fs\n", verdict, name, c, time.Since(start).Seconds())
+				if err != nil {
+					fmt.Println("      " + strings.ReplaceAll(out, "\n", "\n      "))
+				}
+				mu.Unlock()
+			}
+		})
+	}
+	wg.Wait()
+	if failed > 0 {
+		return fmt.Errorf("%d failed", failed)
+	}
+	return nil
+}
+
+// checks lists the executables in the checks folder. Other files are helpers.
+func (t *tool) checks() ([]string, error) {
+	files, err := os.ReadDir(filepath.Join(t.dir, t.Checks))
+	if t.Checks == "" || err != nil {
+		return nil, errors.Join(errors.New("niwa.toml names no checks folder"), err)
+	}
+	var names []string
+	for _, f := range files {
+		if i, err := f.Info(); err == nil && !f.IsDir() && i.Mode()&0o111 != 0 {
+			names = append(names, f.Name())
+		}
+	}
+	return names, nil
+}

@@ -1,0 +1,25 @@
+#!/bin/bash
+# Gets a machine ready for Neru, once: GNOME's extension, and the prompt that
+# asks whether Neru may control the pointer.
+set -euo pipefail
+m=$1; . "$(dirname "$0")/lib.sh"
+if [ "$m" = gnome ]; then
+  # GNOME loads the extension at login only, so install it and log in again.
+  id=neru@y3owk1n.github.io
+  start_neru; sleep 1
+  niwa run "$m" sh -c "pkill -x neru; gsettings set org.gnome.shell enabled-extensions \"['$id']\"; rm /tmp/session.env; sudo systemctl restart gdm"
+  for _ in $(seq 60); do niwa run "$m" sh -c "test -s /tmp/session.env && gnome-extensions info $id | grep -q 'State: ACTIVE'" 2>/dev/null && break; sleep 0.5; done
+  sleep 1
+fi
+start_neru
+approved() { niwa run "$m" sh -c 'ls ~/.local/state/neru/remote-desktop.*' >/dev/null 2>&1; }
+if [ "$m" = gnome ] || [ "$m" = kde ]; then
+  sleep 3
+  for _ in 1 2 3 4 5; do # the first click after a login can be lost
+    if [ "$m" = kde ]; then niwa click "$m" 1190 703; else niwa click "$m" 885 323; sleep 1; niwa click "$m" 926 189; fi
+    sleep 1.5; approved && break
+  done
+  approved || { niwa shot "$m" "$PWD/build/prepare-$m.png"; echo "the prompt was not approved"; exit 1; }
+fi
+# Saved while Neru is still exiting, it would block the next start.
+niwa run "$m" sh -c 'pkill -x neru; while pgrep -x neru >/dev/null; do sleep 0.1; done'

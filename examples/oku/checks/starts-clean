@@ -1,0 +1,3 @@
+#!/bin/bash
+# Nothing from an earlier check is left on the machine.
+niwa run "$1" sh -c '! test -e ~/.local/share/oku && oku list'

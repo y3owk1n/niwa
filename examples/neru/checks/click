@@ -1,0 +1,15 @@
+#!/bin/bash
+# Show hints, type a label, and the page's button is clicked.
+set -euo pipefail
+m=$1; . "$(dirname "$0")/../lib.sh"
+start_neru; open_form
+label=$(settled_hints --role button | jq -r '.[] | select(.title == "four") | .label')
+[ -n "$label" ] || { echo "the button has no hint"; exit 1; }
+niwa run "$m" neru hints --role button --action left_click >/dev/null
+sleep 0.5
+niwa type "$m" "$(tr '[:upper:]' '[:lower:]' <<<"$label")"
+for _ in $(seq 12); do # the button renames itself when clicked
+  niwa run "$m" neru query hints --role button --json 2>/dev/null | jq -e '[.hints[]?.title] | index("clicked")' >/dev/null && exit
+  sleep 0.5
+done
+echo "typed $label, but the button was not clicked"; exit 1

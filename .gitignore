@@ -1,0 +1,6 @@
+bin/
+build/
+*.png
+!docs/*.png
+AGENTS.local.md
+CLAUDE.local.md

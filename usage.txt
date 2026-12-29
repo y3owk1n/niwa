@@ -1,0 +1,17 @@
+niwa setup                          fetch Lima and QEMU, once
+niwa machines                       the machines it can build
+niwa create MACHINE                 build one, once
+niwa up MACHINE                     build the tool, reset the machine and copy the tool in
+niwa check [CHECK...] [MACHINE...]  run the tool's checks, each on a freshly reset machine
+niwa list                           what is built, and what is running
+niwa down MACHINE                   stop it, and drop what changed since it was saved
+niwa delete MACHINE                 delete it
+
+niwa run MACHINE COMMAND...         run something in the desktop session
+niwa app MACHINE PROGRAM...         the same, left running
+niwa type MACHINE TEXT              type on the machine's keyboard
+niwa key MACHINE KEY[+KEY]          press a key, such as escape or super+q
+niwa click MACHINE X Y              click, in the pixels of a screenshot
+niwa shot MACHINE [FILE.png]        save a screenshot
+niwa push MACHINE                   copy the tool in again
+niwa sh MACHINE                     a shell in the session

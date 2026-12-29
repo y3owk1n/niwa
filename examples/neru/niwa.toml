@@ -1,0 +1,7 @@
+name = "neru"
+# Neru needs a Linux toolchain to build, so this takes the binary neru-lab builds.
+build = 'mkdir -p build && cp "${NERU_BIN:-$HOME/Dev/neru-lab/out/arm64/neru}" build/neru'
+files = ["build/neru", "pages"]
+prepare = "prepare"
+checks = "checks"
+machines = ["gnome", "kde", "hyprland"]

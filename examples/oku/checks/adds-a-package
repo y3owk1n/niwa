@@ -1,0 +1,6 @@
+#!/bin/bash
+# On a machine that never had oku, `oku add` installs a tool that runs.
+set -euo pipefail
+m=$1
+niwa run "$m" oku add github:BurntSushi/ripgrep --yes >/dev/null
+niwa run "$m" sh -c 'rg=$(find ~/.local/share/oku/profiles -name rg | head -1); echo needle > hay; "$rg" needle hay' | grep -q needle

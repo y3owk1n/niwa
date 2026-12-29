@@ -1,0 +1,11 @@
+#!/bin/bash
+# Are hints on the controls of a web page? (neru#2300)
+# The page puts four 200x40 controls 300 px and 200 px apart.
+set -euo pipefail
+m=$1; . "$(dirname "$0")/../lib.sh"
+start_neru; open_form
+settled_hints | jq -er 'def near($a;$b): ($a-$b)|fabs <= 6;
+  map(select(.title | IN("one","two","three","four"))) | (map({(.title):.})|add // {}) as $h
+  | if length < 4 then "only \(length) of 4 controls have a hint", false
+    elif near($h.one.width;200) and near($h.one.height;40) and near($h.two.x-$h.one.x;300) and near($h.three.y-$h.one.y;200) then true
+    else "a control is \($h.one.width)x\($h.one.height), want 200x40", false end'
