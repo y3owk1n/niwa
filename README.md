@@ -10,9 +10,45 @@ Your checks are scripts in any language. They can type, click, take screenshots,
 find a colour on the screen, and plug in a second monitor. When one fails, niwa
 keeps a screenshot. A tool can also bring machines of its own.
 
-![One check runs on Windows 11, GNOME, and KDE Plasma at the same time. It clicks, scrolls, and drags a box, and passes on all three.](docs/demo.gif)
+![niwa check runs one check on Windows 11, GNOME, KDE Plasma, Hyprland, and Sway. On each desktop the pointer clicks, scrolls, and drags a box, and the check passes.](docs/demos/desktops.gif)
 
-This is the `mouse` check of [`examples/window`](examples/window), at its real speed.
+One command checks five desktops, up to three at the same time. This is the `mouse`
+check of [`examples/window`](examples/window). The recordings on this page run at
+real speed.
+
+## What you can do with it
+
+### Find a bug that only some systems have
+
+This tool works on Fedora and fails on Debian and Ubuntu. One command shows it, and
+shows that the fix works on all three.
+
+![niwa check passes on Fedora and fails on Debian and Ubuntu, which put the version in quotes. After a change to the tool it passes on all three.](docs/demos/bug.gif)
+
+### Test a real app on real desktops
+
+[Neru](https://github.com/y3owk1n/neru) puts a label on each button, and clicks the one
+whose label you type. Try it by hand first, and then let
+[`examples/neru`](examples/neru) check it on every desktop.
+
+![Labels appear on the buttons of a page in GNOME. niwa types a label, and the button says that it was clicked. A check then does the same on a fresh machine and passes.](docs/demos/app.gif)
+
+### Break a machine, and get it back in a second
+
+Every check starts from a saved state, so it can delete, install, and configure anything.
+
+![rm -rf deletes the whole system of a KDE machine, and its icons disappear. niwa up brings everything back in about a second.](docs/demos/reset.gif)
+
+### Plug in a second monitor
+
+![A second monitor turns on in GNOME. A browser opens on it, niwa clicks its button there, and the monitor turns off again.](docs/demos/monitors.gif)
+
+### Use a desktop from your terminal
+
+niwa presses keys, clicks, drags, and takes screenshots. Do it by hand, or from a script
+in any language.
+
+![niwa opens a text editor from the launcher of KDE Plasma, types a sentence, and drags the window.](docs/demos/terminal.gif)
 
 ## Requirements
 
