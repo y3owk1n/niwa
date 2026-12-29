@@ -139,10 +139,12 @@ func (m machine) windowsMonitors(count string) error {
 	if count == "2" {
 		mode = "/extend"
 	}
-	if err := m.powershell("DisplaySwitch.exe "+mode, io.Discard); err != nil {
-		return err
-	}
-	for range 20 {
+	for i := range 60 {
+		if i%20 == 0 { // it does nothing while Windows still sets a monitor up
+			if err := m.powershell("DisplaySwitch.exe "+mode, io.Discard); err != nil {
+				return err
+			}
+		}
 		if strconv.Itoa(len(m.layout())) == count {
 			return nil
 		}

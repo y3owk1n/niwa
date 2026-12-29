@@ -8,6 +8,13 @@ cat > /etc/niwa/screen <<'X'
 #!/bin/sh
 cosmic-randr mode "${4:-Virtual-1}" "$1" "$2" --scale "$3"
 X
+# COSMIC draws each monitor in a thread of its own, and Mesa's software renderer
+# crashes when two of them draw at the same moment. On one processor they cannot.
+cat > /usr/local/bin/cosmic-comp <<'X'
+#!/bin/sh
+exec taskset -c 0 /usr/bin/cosmic-comp "$@"
+X
+chmod 755 /usr/local/bin/cosmic-comp
 # The tablet covers only the monitor that has the pointer. This moves the pointer to
 # monitor $1, with a mouse that exists for a moment.
 cat > /etc/niwa/point <<'X'

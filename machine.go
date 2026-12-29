@@ -241,7 +241,9 @@ func (m machine) create() error {
 		}
 		time.Sleep(settle)
 		if m.windows() {
-			if err := m.monitors("1"); err != nil {
+			// Windows turns a new monitor on by itself, some time after it finds it.
+			// It keeps a choice that was made after that.
+			if err := errors.Join(m.monitors("2"), m.monitors("1")); err != nil {
 				return err
 			}
 		}
