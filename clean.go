@@ -91,18 +91,24 @@ func shorten(path string) error {
 	return os.Truncate(path, 1<<20)
 }
 
-// diskUse adds up the space that a file or a folder takes.
-func diskUse(path string) (bytes int64) {
-	_ = filepath.WalkDir(path, func(_ string, d fs.DirEntry, err error) error {
+// diskUse adds up the space that deleting a folder would free.
+func diskUse(dir string) (bytes int64) {
+	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
-			return nil // nothing there, or a file that just went away
+			return nil // a file that just went away
 		}
-		if i, err := d.Info(); err == nil {
-			if s, ok := i.Sys().(*syscall.Stat_t); ok {
-				bytes += s.Blocks * 512
-			}
+		if i, err := d.Info(); err == nil && i.Mode().IsRegular() {
+			bytes += ownSize(path, i)
 		}
 		return nil
 	})
 	return bytes
+}
+
+// blocks is the space that a file takes, together with what it shares.
+func blocks(i fs.FileInfo) int64 {
+	if s, ok := i.Sys().(*syscall.Stat_t); ok {
+		return s.Blocks * 512
+	}
+	return 0
 }
