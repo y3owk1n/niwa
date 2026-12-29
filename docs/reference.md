@@ -35,6 +35,9 @@ you add `--monitor 2`.
 `create`, `start`, `down`, and `delete` take several machines. Together with `up` and
 `check`, they wait while another niwa process uses the same machine.
 
+While niwa builds a machine, it says every 30 seconds which step still runs. On Linux it
+also says how much the machine received in that time.
+
 ## `niwa.toml`
 
 niwa reads the nearest `niwa.toml` in the current folder or above it. An unknown

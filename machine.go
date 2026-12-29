@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -301,7 +302,10 @@ func (m machine) build(replace bool) error {
 	if m.windows() {
 		go m.watchInstaller()
 	}
-	if err := m.limaQEMU(options, "start", "--timeout", limit, "--name", string(m), f.Name()); err != nil {
+	stop := m.progress("starting")
+	err = m.limaQEMU(options, "start", "--timeout", limit, "--name", string(m), f.Name())
+	stop()
+	if err != nil {
 		return err
 	}
 	var packages *cache
@@ -326,7 +330,10 @@ func (m machine) build(replace bool) error {
 		}
 		fmt.Fprintf(os.Stderr, "%s: setting up %s\n", m, name)
 		var log bytes.Buffer
-		if err := m.ssh(root, strings.NewReader(script), &log, &log); err != nil {
+		stop := m.progress("setting up " + name)
+		err := m.ssh(root, strings.NewReader(script), &log, &log)
+		stop()
+		if err != nil {
 			return fmt.Errorf("%s failed in %s: %w\n%s", m, name, err, tail(log.Bytes(), 20))
 		}
 		if folder := header(script, "cache"); folder != "" {
@@ -363,6 +370,50 @@ func (m machine) build(replace bool) error {
 		return err
 	}
 	return m.sign()
+}
+
+// progress says every half minute that a step still runs, and how much the machine
+// received. A slow server can take many minutes.
+func (m machine) progress(step string) (stop func()) {
+	done, start := make(chan struct{}), time.Now()
+	go func() {
+		tick := time.NewTicker(30 * time.Second)
+		defer tick.Stop()
+		last, known := m.received()
+		for {
+			select {
+			case <-done:
+				return
+			case <-tick.C:
+			}
+			line := fmt.Sprintf("%s: still %s after %s", m, step, time.Since(start).Round(time.Second))
+			if now, ok := m.received(); ok && known {
+				line += fmt.Sprintf(", received %.1f MB in the last 30 seconds", float64(now-last)/1e6)
+				last = now
+			}
+			fmt.Fprintln(os.Stderr, line)
+		}
+	}()
+	return func() { close(done) }
+}
+
+// received is how many bytes reached the network card of a Linux machine.
+func (m machine) received() (total int64, ok bool) {
+	if m.windows() || !m.exists() {
+		return 0, false
+	}
+	var out bytes.Buffer
+	if err := m.ssh("cat /sys/class/net/e*/statistics/rx_bytes", nil, &out, io.Discard); err != nil {
+		return 0, false
+	}
+	for _, card := range strings.Fields(out.String()) {
+		n, err := strconv.ParseInt(card, 10, 64)
+		if err != nil {
+			return 0, false
+		}
+		total += n
+	}
+	return total, true
 }
 
 // signature is the file with what the machine was built from.
