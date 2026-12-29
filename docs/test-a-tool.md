@@ -7,7 +7,8 @@ builds the tool, resets each machine, copies the tool in, and runs the checks.
 
 ## Write the first check
 
-These steps test a Go command line tool called `hello`, which prints `hello`.
+These steps test a Go command line tool called `hello`, which prints `hello`. The
+result is in [`examples/hello`](../examples/hello).
 
 1. Create `niwa.toml` at the root of the repo. The machines run ARM64 Linux, so
    build for that.

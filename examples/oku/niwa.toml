@@ -1,5 +1,5 @@
 name = "oku"
-build = 'out=$PWD/build/oku; cd "${OKU_SRC:-$HOME/Dev/oku}" && CGO_ENABLED=0 GOOS=linux GOARCH=arm64 oku exec -- go build -o "$out" ./cmd/oku'
+build = 'out=$PWD/build/oku; cd "${OKU_SRC:?set it to the path of the oku repo}" && CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o "$out" ./cmd/oku'
 files = ["build/oku"]
 checks = "checks"
 machines = ["fedora"]

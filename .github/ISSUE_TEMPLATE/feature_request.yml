@@ -1,0 +1,12 @@
+name: Feature request
+description: Suggest a machine, a command, or a change
+labels: ["enhancement"]
+body:
+  - type: textarea
+    attributes:
+      label: What you want to test, and what stops you
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: What you suggest

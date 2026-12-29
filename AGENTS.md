@@ -22,7 +22,7 @@ that command, in the same commit.
 
 ## Try a change
 
-`oku sync && oku allow` installs Go, Lima, and QEMU. `oku.toml` lists them for
+`oku sync && oku allow` installs the tools. `oku.toml` lists them for
 work on this repo, and `niwa-main.toml` lists them for users. Change both
 together.
 
@@ -42,11 +42,9 @@ Keep that path short, because Lima refuses a socket path of 104 characters or
 more. Afterwards run `bin/niwa delete` on each machine there, then remove the
 folder.
 
-`examples/` holds the end-to-end checks. Run `niwa check` in `examples/oku`
-after any change, and in `examples/neru` after a change to input, desktops, or
-saved states. They need the oku source and a Linux build of Neru, and each
-`niwa.toml` says where it looks. The first check on a stopped machine includes
-its boot, so measure speed on a running one.
+Before you commit, run `just check` and `just e2e`. After a change to input,
+desktops, or saved states, also run `niwa check` in `examples/neru`. The first
+check on a stopped machine includes its boot, so measure speed on a running one.
 
 ## What the code does not show
 

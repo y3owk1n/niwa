@@ -1,0 +1,32 @@
+# Security policy
+
+## Report a vulnerability
+
+Report a vulnerability privately through
+[GitHub Security Advisories](https://github.com/y3owk1n/niwa/security/advisories/new).
+Do not open a public issue for it.
+
+Only the newest commit of `main` gets security fixes.
+
+## What niwa protects, and what it does not
+
+A machine keeps your tool's changes away from your Mac. It is not a sandbox for
+code that you do not trust:
+
+- **A `niwa.toml` runs commands on your Mac.** `build`, `prepare`, and every check
+  run as your user. Read them before you run `niwa check` in a repo that is not
+  yours.
+- **A machine can reach your Mac.** Programs on it can connect to services that
+  listen only on `127.0.0.1` of your Mac, through the address `192.168.5.2`.
+- **A machine can reach the internet.**
+- **The user on a machine is an administrator.** `sudo` needs no password.
+
+SSH and the screen of each machine listen only on `127.0.0.1` of your Mac.
+
+## Downloads
+
+- oku checks Lima against its signed release, and each QEMU package against the
+  sha256 in `.oku/qemu.toml`.
+- Lima checks the Fedora image against a sha256.
+- niwa does not check the Debian image, because Debian replaces that image often
+  under the same URL.

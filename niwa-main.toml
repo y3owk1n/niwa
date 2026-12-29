@@ -4,6 +4,7 @@
 name = "niwa"
 description = "Tests a tool on disposable Linux desktops, built from the main branch"
 homepage = "https://github.com/y3owk1n/niwa"
+license = "MIT"
 
 # The version is <date>-<commit>, such as 2026.12.29-282b069.
 [version]

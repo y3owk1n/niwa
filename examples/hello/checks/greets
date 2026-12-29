@@ -1,0 +1,4 @@
+#!/bin/bash
+set -euo pipefail
+out=$(niwa run "$1" hello)
+[ "$out" = hello ] || { echo "want hello, got $out"; exit 1; }

@@ -74,7 +74,7 @@ func (m machine) discard() error {
 		return nil
 	}
 	if q, err := m.qmp(); err == nil {
-		q.do("quit", nil)
+		_ = q.do("quit", nil) // QEMU can close the socket before it answers
 		q.conn.Close()
 	}
 	return m.lima("stop", "--force", string(m))

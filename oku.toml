@@ -13,5 +13,7 @@ go = { ref = "./.oku/go.toml", version = "1.27" }
 go = { ref = "./.oku/go.toml", version = "1.27" }
 lima = { ref = "./.oku/lima.toml", version = "~2.3" }
 qemu = "./.oku/qemu.toml"
+golangci-lint = { ref = "github:golangci/golangci-lint", version = "^2" }
+just = { ref = "github:casey/just", version = "^1" }
 gofumpt = "github:mvdan/gofumpt"
 gopls = "go:golang.org/x/tools/gopls"

@@ -59,6 +59,14 @@ command takes about two minutes. The second one saves a screenshot as
 
 The machines run ARM64 Linux and draw without a GPU.
 
+## Examples
+
+- [`examples/hello`](examples/hello) tests a small command line tool.
+- [`examples/oku`](examples/oku) tests a package manager. Set `OKU_SRC` to a clone
+  of [oku](https://github.com/y3owk1n/oku).
+- [`examples/neru`](examples/neru) tests a desktop app with keys and clicks. Set
+  `NERU_BIN` to an ARM64 Linux build of [Neru](https://github.com/y3owk1n/neru).
+
 ## Documentation
 
 - [Test a tool](docs/test-a-tool.md) shows how to write checks for your own tool.
@@ -66,3 +74,12 @@ The machines run ARM64 Linux and draw without a GPU.
 - [Reference](docs/reference.md) lists every key, variable, and path.
 - [macOS and Windows](docs/macos-and-windows.md) explains why niwa does not
   support them yet.
+
+## Contributing
+
+[CONTRIBUTING.md](CONTRIBUTING.md) shows how to build niwa and test a change.
+Before you run niwa on code from someone else, read [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE)
