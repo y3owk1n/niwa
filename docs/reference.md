@@ -53,7 +53,8 @@ key is an error.
 
 Both run on the Mac, in the folder of `niwa.toml`, with `niwa` on `PATH`. The
 first argument is the name of the machine. Exit code 0 means success. niwa
-prints the output only on failure.
+prints the output only on failure. When a check starts, niwa prints a `RUN` line to
+stderr. Its result goes to stdout.
 
 ## On the machine
 

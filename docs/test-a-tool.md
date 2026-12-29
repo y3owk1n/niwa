@@ -44,9 +44,10 @@ Windows.
 	niwa check
 	```
 
-	niwa prints one line for each check on each machine.
+	niwa says when a check starts, and prints its result when it ends.
 
 	```
+	RUN   fedora           greets
 	PASS  fedora     greets               1.0s
 	```
 
