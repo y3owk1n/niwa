@@ -152,6 +152,40 @@ func TestClean(t *testing.T) {
 	}
 }
 
+// A build that replaces a machine can be cut off. The next command that uses the
+// machine then finds the old one, or the new one when that was finished.
+func TestCutOffRebuild(t *testing.T) {
+	for name, c := range map[string]struct {
+		files []string
+		want  string
+	}{
+		"before the new one": {[]string{"replaced/fedora/disk"}, "replaced/fedora/disk"},
+		"while it is built":  {[]string{"replaced/fedora/disk", "lima/fedora/disk"}, "replaced/fedora/disk"},
+		"after it was built": {[]string{"replaced/fedora/disk", "lima/fedora/disk", "lima/fedora/niwa-signature"}, "lima/fedora/disk"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("NIWA_HOME", home)
+			t.Setenv("PATH", "/usr/bin:/bin") // no limactl
+			for _, f := range append(c.files, "lima/_config/user") {
+				path := filepath.Join(home, f)
+				if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o755), os.WriteFile(path, []byte(f), 0o644)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := run([]string{"down", "fedora"}); err != nil {
+				t.Fatal(err)
+			}
+			if b, err := os.ReadFile(filepath.Join(home, "lima/fedora/disk")); err != nil || string(b) != c.want {
+				t.Fatalf("the machine has the disk %q, %v, want %q", b, err, c.want)
+			}
+			if _, err := os.Stat(filepath.Join(home, "replaced/fedora")); err == nil {
+				t.Fatal("the other machine still takes space")
+			}
+		})
+	}
+}
+
 // Windows cannot do two things that Linux can, and niwa says so before it
 // touches the machine.
 func TestWindowsReportsMistakes(t *testing.T) {

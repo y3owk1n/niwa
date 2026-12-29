@@ -197,17 +197,64 @@ user: {name: lab, home: /home/lab}
 video: {display: none}
 `
 
-// create builds the machine once and saves it, booted, as "base". A machine that
-// is there is an error, or is built again.
+// create builds the machine. One that is there is an error, or is built again. It
+// comes back when that fails.
 func (m machine) create(again bool) error {
-	r, err := m.recipe()
+	done, err := m.built()
 	if err != nil {
 		return err
 	}
-	if done, err := m.built(); err != nil {
-		return err
-	} else if done && !again {
+	if done && !again {
 		return fmt.Errorf("%s exists, build it again with: niwa create --again %s", m, m)
+	}
+	err = m.build(done)
+	if back, backErr := m.bringBack(); backErr != nil {
+		return errors.Join(err, backErr)
+	} else if back {
+		return fmt.Errorf("%w\n%s is back as it was. To look at the machine that failed, run: niwa delete %s, then niwa create %s", err, m, m, m)
+	}
+	return err
+}
+
+// aside is where a machine waits while a new one is built in its place.
+func (m machine) aside() string { return filepath.Join(home(), "replaced", string(m)) }
+
+func (m machine) setAside() error {
+	if err := errors.Join(m.discard(), os.MkdirAll(filepath.Dir(m.aside()), 0o755)); err != nil {
+		return err
+	}
+	return os.Rename(m.dir(), m.aside())
+}
+
+// bringBack ends a build that replaces a machine. Without a finished new one, the
+// old one comes back.
+func (m machine) bringBack() (back bool, err error) {
+	if _, err := os.Stat(m.aside()); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return false, nil
+		}
+		return false, err
+	}
+	if _, err := os.Stat(m.signature()); err == nil { // the last thing that a build writes
+		return false, os.RemoveAll(m.aside())
+	}
+	if m.exists() {
+		if err := m.delete(); err != nil {
+			return false, err
+		}
+	}
+	if err := os.RemoveAll(m.dir()); err != nil {
+		return false, err
+	}
+	return true, os.Rename(m.aside(), m.dir())
+}
+
+// build makes the machine and saves it, booted, as "base". A finished machine in
+// its place is set aside.
+func (m machine) build(replace bool) error {
+	r, err := m.recipe()
+	if err != nil {
+		return err
 	}
 	image := "base: template:_images/" + r.image
 	if strings.Contains(r.image, "://") {
@@ -231,10 +278,12 @@ func (m machine) create(again bool) error {
 		config, limit, options = fmt.Sprintf(windowsTemplate, r.image), "60m", windowsInstall
 		root = `powershell -NoProfile -ExecutionPolicy Bypass -Command "iex ([Console]::In.ReadToEnd())"`
 	}
-	if m.exists() {
-		if !again {
-			fmt.Fprintf(os.Stderr, "%s: its last build did not finish, building it again\n", m)
+	if replace {
+		if err := m.setAside(); err != nil {
+			return err
 		}
+	} else if m.exists() {
+		fmt.Fprintf(os.Stderr, "%s: its last build did not finish, building it again\n", m)
 		if err := m.delete(); err != nil {
 			return err
 		}
@@ -411,11 +460,22 @@ var errBusy = errors.New("another niwa uses it")
 // check's own commands do not take it.
 func (m machine) lock() (unlock func(), err error) {
 	unlock, err = m.tryLock()
-	if !errors.Is(err, errBusy) {
-		return unlock, err
+	if errors.Is(err, errBusy) {
+		fmt.Fprintf(os.Stderr, "%s: waiting for another niwa to finish with it\n", m)
+		unlock, err = m.flock(syscall.LOCK_EX)
 	}
-	fmt.Fprintf(os.Stderr, "%s: waiting for another niwa to finish with it\n", m)
-	return m.flock(syscall.LOCK_EX)
+	if err != nil {
+		return nil, err
+	}
+	back, err := m.bringBack()
+	if err != nil {
+		unlock()
+		return nil, err
+	}
+	if back {
+		fmt.Fprintf(os.Stderr, "%s: its last build was cut off, so the machine from before is back\n", m)
+	}
+	return unlock, nil
 }
 
 // tryLock is lock, but returns errBusy when it would have to wait.
