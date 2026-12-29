@@ -1,4 +1,5 @@
 # Windows 11 for ARM. Needs the installer that NIWA_WINDOWS_ISO names.
+# desktop: yes
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
