@@ -13,6 +13,7 @@ until [ -S "$XDG_RUNTIME_DIR/bus" ]; do sleep 0.1; done
 busctl --user set-property org.a11y.Bus /org/a11y/bus org.a11y.Status IsEnabled b true
 # With these tokens, every app would open where this script was started.
 unset XDG_ACTIVATION_TOKEN DESKTOP_STARTUP_ID HL_INITIAL_WORKSPACE_TOKEN
+unset LP_NUM_THREADS # only for the desktop itself
 export -p | grep -v ' PROFILEREAD=' > /tmp/session.env # openSUSE's is read-only
 X
 chmod 755 /usr/local/bin/niwa-session
