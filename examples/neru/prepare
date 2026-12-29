@@ -3,6 +3,15 @@
 # asks whether Neru may control the pointer.
 set -euo pipefail
 m=$1; . "$(dirname "$0")/lib.sh"
+if [ "$m" = windows ]; then
+  # Without a config file, Neru asks whether to create one. The first start of
+  # Edge is slow, so that happens here too.
+  niwa run "$m" neru config init >/dev/null
+  start_neru; open_form; settled_hints >/dev/null
+  niwa run "$m" cmd /c 'taskkill /f /im msedge.exe & taskkill /f /im neru.exe' >/dev/null
+  while niwa run "$m" cmd /c 'tasklist | findstr /i "neru.exe msedge.exe"' >/dev/null; do sleep 0.2; done
+  exit
+fi
 if [ "$m" = gnome ]; then
   # GNOME loads the extension at login only, so install it and log in again.
   id=neru@y3owk1n.github.io

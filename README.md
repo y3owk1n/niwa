@@ -66,7 +66,8 @@ The machines are ARM64 and draw without a GPU.
 - [`examples/oku`](examples/oku) tests a package manager. Set `OKU_SRC` to a clone
   of [oku](https://github.com/y3owk1n/oku).
 - [`examples/neru`](examples/neru) tests a desktop app with keys and clicks. Set
-  `NERU_BIN` to an ARM64 Linux build of [Neru](https://github.com/y3owk1n/neru).
+  `NERU_BIN` to an ARM64 Linux build of [Neru](https://github.com/y3owk1n/neru),
+  or `NERU_EXE` to an ARM64 Windows build.
 
 ## Documentation
 

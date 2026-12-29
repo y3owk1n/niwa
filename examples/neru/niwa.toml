@@ -1,7 +1,13 @@
 name = "neru"
-# Neru needs a Linux toolchain to build, so this takes a binary that you built.
-build = 'mkdir -p build && cp "${NERU_BIN:?set it to the path of neru for ARM64 Linux}" build/neru'
-files = ["build/neru", "pages"]
+# Neru needs a Linux toolchain to build, so this takes programs that you built.
+# Set the one that your machines need. The other becomes an empty file.
+build = """
+[ -n "${NERU_BIN:-}${NERU_EXE:-}" ] || { echo "set NERU_BIN to neru for ARM64 Linux, or NERU_EXE to neru.exe for ARM64 Windows"; exit 1; }
+mkdir -p build
+cp "${NERU_BIN:-/dev/null}" build/neru
+cp "${NERU_EXE:-/dev/null}" build/neru.exe
+"""
+files = ["build/neru", "build/neru.exe", "pages"]
 prepare = "prepare"
 checks = "checks"
 machines = ["gnome", "kde", "hyprland"]

@@ -47,10 +47,13 @@ func limactl(args ...string) *exec.Cmd {
 }
 
 // lima runs limactl quietly, and shows what it said when it fails.
-func (m machine) lima(args ...string) error {
+func (m machine) lima(args ...string) error { return m.limaQEMU("", args...) }
+
+// limaQEMU also gives QEMU more options, for the commands that start it.
+func (m machine) limaQEMU(options string, args ...string) error {
 	c := limactl(append([]string{"--tty=false"}, args...)...)
-	if m.windows() && !m.exists() {
-		c.Env = append(c.Env, windowsInstall)
+	if options != "" {
+		c.Env = append(c.Env, "QEMU_SYSTEM_AARCH64=qemu-system-aarch64 "+options)
 	}
 	out, err := c.CombinedOutput()
 	if err != nil {
@@ -68,7 +71,11 @@ func (m machine) start() error {
 	if m.running() {
 		return nil
 	}
-	return m.lima("start", "--timeout", "5m", string(m))
+	options := ""
+	if m.windows() {
+		options = windowsScreen
+	}
+	return m.limaQEMU(options, "start", "--timeout", "5m", string(m))
 }
 
 // discard stops the machine at once. Only saved states are kept, and a desktop
@@ -134,7 +141,7 @@ func (m machine) create() error {
 	if strings.Contains(r.image, "://") {
 		image = "images: [{location: " + r.image + "}]"
 	}
-	config, limit := fmt.Sprintf(template, image), "10m"
+	config, limit, options := fmt.Sprintf(template, image), "10m", ""
 	root := "sudo env NIWA_DEBIAN_MIRROR=" + quote(os.Getenv("NIWA_DEBIAN_MIRROR")) + " bash -eu"
 	if m.windows() {
 		if r.image, err = filepath.Abs(os.Getenv("NIWA_WINDOWS_ISO")); err != nil {
@@ -143,7 +150,7 @@ func (m machine) create() error {
 		if i, err := os.Stat(r.image); err != nil || i.IsDir() {
 			return errors.New("set NIWA_WINDOWS_ISO to the path of the Windows installer, see docs/windows.md in the niwa repo")
 		}
-		config, limit = fmt.Sprintf(windowsTemplate, r.image), "60m"
+		config, limit, options = fmt.Sprintf(windowsTemplate, r.image), "60m", windowsInstall
 		root = `powershell -NoProfile -ExecutionPolicy Bypass -Command "iex ([Console]::In.ReadToEnd())"`
 	}
 	f, err := os.CreateTemp("", "niwa-*.yaml")
@@ -156,7 +163,7 @@ func (m machine) create() error {
 		return err
 	}
 	fmt.Fprintf(os.Stderr, "%s: starting %s\n", m, r.image)
-	if err := m.lima("start", "--timeout", limit, "--name", string(m), f.Name()); err != nil {
+	if err := m.limaQEMU(options, "start", "--timeout", limit, "--name", string(m), f.Name()); err != nil {
 		return err
 	}
 	for _, p := range append(slices.Clone(r.parts), "") {
@@ -193,8 +200,17 @@ func (m machine) create() error {
 	return m.save("base")
 }
 
+// save keeps the machine as it is now, and restarts QEMU. On a Mac, QEMU 11.2
+// leaves the firmware's flash chip writable after a save, and the machine then
+// hangs when it changes a firmware setting.
 func (m machine) save(tag string) error {
-	return m.lima("snapshot", "create", string(m), "--tag", tag)
+	if err := m.lima("snapshot", "create", string(m), "--tag", tag); err != nil {
+		return err
+	}
+	if err := m.discard(); err != nil {
+		return err
+	}
+	return m.reset(tag)
 }
 
 // lock keeps other niwa processes off the machine until unlock is called. A
@@ -225,10 +241,15 @@ func (m machine) tags() []string {
 
 // reset puts the machine back to a saved state, and its clock to now.
 func (m machine) reset(tag string) error {
-	if err := m.start(); err != nil {
-		return err
+	var err error
+	if m.windows() && !m.running() {
+		// The disk lost power when the machine stopped. Loading the state needs no
+		// boot from it, and is faster.
+		err = m.limaQEMU(windowsScreen+" -loadvm "+quote(tag), "start", "--timeout", "2m", string(m))
+	} else if err = m.start(); err == nil {
+		err = m.lima("snapshot", "apply", string(m), "--tag", tag)
 	}
-	if err := m.lima("snapshot", "apply", string(m), "--tag", tag); err != nil {
+	if err != nil {
 		return fmt.Errorf("%w\na saved machine loads only in the QEMU that saved it. After a QEMU update, run: niwa delete %s && niwa create %s", err, m, m)
 	}
 	if m.windows() {
