@@ -8,6 +8,9 @@ niwa is a Go CLI that tests tools on disposable Linux and Windows machines. It u
 create, start, and stop a machine. It runs commands over SSH, and sends keys and
 clicks to QMP, the control socket of QEMU.
 
+niwa itself knows nothing about the tools that it tests. What only one tool needs
+belongs in the repo of that tool, or in its folder in `examples`.
+
 ## Where to look
 
 | Question | File |
@@ -44,7 +47,8 @@ more. Afterwards run `bin/niwa delete` on each machine there, then remove the
 folder.
 
 Before you commit, run `just check` and `just e2e`. After a change to input,
-desktops, or saved states, also run `niwa check` in `examples/neru`. The first
+desktops, monitors, or saved states, also run `niwa check` in `examples/window`
+and `examples/neru` on the machines that it touches. The first
 check on a stopped machine includes its boot, so measure speed on a running one.
 
 ## What the code does not show
@@ -60,7 +64,15 @@ check on a stopped machine includes its boot, so measure speed on a running one.
 - **Wait before you touch GNOME's overview.** If you close it during the
   login animation, GNOME ignores all input until the next login.
 - **Choose a Debian image named `generic`.** The kernel of `genericcloud` has no
-  graphics drivers.
+  graphics drivers. `debian-13` in Lima is a `genericcloud` image.
+- **Clear launch tokens from the session.** Sway and Hyprland give one to
+  `niwa-session`. Every app that inherits it opens on the first monitor.
+- **niri runs inside `cage`.** On a screen of its own it refuses to draw without a
+  GPU. Inside `cage` it has one monitor.
+- **Hyprland returns to its config when a monitor comes or goes.** So its
+  `/etc/niwa/screen` writes the config.
+- **Windows has one card for each monitor.** Its main monitor is the card in the
+  highest PCI slot.
 - **Turn off the USB interrupts only for the Windows install.** With them on, the
   installer took an hour. With them off, QEMU 11.2 crashes when it loads a saved
   state.

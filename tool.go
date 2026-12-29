@@ -23,8 +23,11 @@ type tool struct {
 	Prepare  string   // runs once per machine, and the result is saved
 	Checks   string   // folder of executables
 	Machines []string // what check runs on when no machine is named
+	Recipes  string   // folder of the tool's own machines
 	dir      string
 }
+
+var errNoTool = errors.New("no niwa.toml in this folder or above it")
 
 func loadTool() (*tool, error) {
 	dir, err := os.Getwd()
@@ -48,18 +51,33 @@ func loadTool() (*tool, error) {
 			return t, nil
 		}
 		if dir == filepath.Dir(dir) {
-			return nil, errors.New("no niwa.toml in this folder or above it")
+			return nil, errNoTool
 		}
 		dir = filepath.Dir(dir)
 	}
+}
+
+// command runs something of the tool's on this computer, with niwa on PATH.
+func (t *tool) command(name string, args ...string) (*exec.Cmd, error) {
+	self, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	c := exec.Command(name, args...)
+	c.Dir = t.dir
+	c.Env = append(os.Environ(), "PATH="+filepath.Dir(self)+":"+os.Getenv("PATH"))
+	return c, nil
 }
 
 func (t *tool) build() error {
 	if t.Build == "" {
 		return nil
 	}
-	c := exec.Command("bash", "-euc", t.Build)
-	c.Dir, c.Stdout, c.Stderr = t.dir, os.Stderr, os.Stderr
+	c, err := t.command("bash", "-euc", t.Build)
+	if err != nil {
+		return err
+	}
+	c.Stdout, c.Stderr = os.Stderr, os.Stderr
 	if err := c.Run(); err != nil {
 		return fmt.Errorf("build: %w", err)
 	}
@@ -98,15 +116,12 @@ func (t *tool) push(m machine) error {
 }
 
 // script runs one of the tool's executables on this computer, with the
-// machine's name as its argument and niwa on PATH.
+// machine's name as its argument.
 func (t *tool) script(m machine, path string) (string, error) {
-	self, err := os.Executable()
+	c, err := t.command(path, string(m))
 	if err != nil {
 		return "", err
 	}
-	c := exec.Command(path, string(m))
-	c.Dir = t.dir
-	c.Env = append(os.Environ(), "PATH="+filepath.Dir(self)+":"+os.Getenv("PATH"))
 	out, err := c.CombinedOutput()
 	return strings.TrimSpace(string(out)), err
 }
@@ -225,7 +240,7 @@ func check(args []string) error {
 					failed++
 					out = strings.TrimSpace(out + "\n" + err.Error())
 				}
-				fmt.Printf("%s  %-10s %-18s %5.1fs\n", verdict, name, c, time.Since(start).Seconds())
+				fmt.Printf("%s  %-16s %-18s %5.1fs\n", verdict, name, c, time.Since(start).Seconds())
 				if err != nil {
 					fmt.Println("      " + strings.ReplaceAll(out, "\n", "\n      "))
 				}

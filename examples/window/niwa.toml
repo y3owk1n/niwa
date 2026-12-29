@@ -1,0 +1,5 @@
+name = "window"
+build = "mkdir -p build" # for the screenshots of a failed check
+files = ["page.html"]
+checks = "checks"
+machines = ["sway", "x11"]

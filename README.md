@@ -6,11 +6,15 @@ checks that the tool works there. Each desktop is a
 builds a machine once and saves it while it runs. Before each check, niwa resets
 the machine to that saved state. A reset takes about two seconds.
 
+Your checks are scripts in any language. They can type, click, take screenshots,
+find a colour on the screen, and plug in a second monitor. A tool can also bring
+machines of its own.
+
 ## Requirements
 
 - A Mac with Apple silicon
 - [Lima](https://lima-vm.io) 2.3 and QEMU 11, which oku installs with niwa
-- 1 GB of disk for Lima and QEMU, 1 to 9 GB for each Linux machine, and 25 GB
+- 1 GB of disk for Lima and QEMU, 1 to 10 GB for each Linux machine, and 25 GB
   for Windows
 - 4 GB of memory for each Linux machine that runs, and 8 GB for Windows
 
@@ -51,28 +55,36 @@ command takes about two minutes. The second one saves a screenshot as
 
 | System | State |
 | --- | --- |
-| Fedora 44 without a desktop (`fedora`) | Works |
-| GNOME on Fedora 44 (`gnome`) | Works |
-| KDE Plasma on Fedora 44 (`kde`) | Works |
+| Fedora 44, Debian 13, Ubuntu 26.04, and openSUSE Tumbleweed without a desktop (`fedora`, `debian`, `ubuntu`, `opensuse`) | Works |
+| GNOME, KDE Plasma, COSMIC, and Budgie on Fedora (`gnome`, `kde`, `cosmic`, `budgie`) | Works |
+| Sway on Fedora, Debian, Ubuntu, and openSUSE (`sway`, `debian-sway`, `ubuntu-sway`, `opensuse-sway`) | Works |
+| X11 with Openbox on the same four (`x11`, `debian-x11`, `ubuntu-x11`, `opensuse-x11`), and with i3 on Fedora (`i3`) | Works |
 | Hyprland on Debian unstable (`hyprland`) | Works |
+| labwc, mango, River, scroll, SwayFX, Umbriel, and Wayfire on Fedora (`labwc`, `mango`, `river`, `scroll`, `swayfx`, `umbriel`, `wayfire`) | Works |
+| niri on Fedora (`niri`) | Works, with one monitor |
 | Windows 11 (`windows`) | Works, after you [download the installer](docs/windows.md) |
 | macOS | [Not supported yet](docs/macos.md) |
 
-The machines are ARM64 and draw without a GPU.
+The machines are ARM64 and draw without a GPU. Every desktop except niri can use two
+monitors. `niwa machines` lists the machines.
 
 ## Examples
 
 - [`examples/hello`](examples/hello) tests a small command line tool.
+- [`examples/window`](examples/window) clicks a button in a browser, with one monitor
+  and with two.
 - [`examples/oku`](examples/oku) tests a package manager. Set `OKU_SRC` to a clone
   of [oku](https://github.com/y3owk1n/oku).
-- [`examples/neru`](examples/neru) tests a desktop app with keys and clicks. Set
-  `NERU_BIN` to an ARM64 Linux build of [Neru](https://github.com/y3owk1n/neru),
-  or `NERU_EXE` to an ARM64 Windows build.
+- [`examples/neru`](examples/neru) tests a desktop app with keys and clicks. It
+  builds Linux and Windows programs in a machine of its own. Set `NERU_SRC` to a
+  clone of [Neru](https://github.com/y3owk1n/neru).
 
 ## Documentation
 
-- [Test a tool](docs/test-a-tool.md) shows how to write checks for your own tool.
-- [Add a machine](docs/add-a-machine.md) shows how to add another Linux system.
+- [Test a tool](docs/test-a-tool.md) shows how to write checks for your own tool,
+  with one monitor or two.
+- [Add a machine](docs/add-a-machine.md) shows how to add another Linux system, in
+  your own repo or in niwa.
 - [Test on Windows](docs/windows.md) shows how to build the Windows machine, and
   what differs from Linux.
 - [Reference](docs/reference.md) lists every key, variable, and path.

@@ -1,0 +1,38 @@
+# COSMIC on Fedora 44, at 160% scale.
+# image: fedora-44
+# parts: linux desktop fedora desktop-fedora tty autostart wayland
+# desktop: yes
+dnf install -y -q cosmic-session cosmic-comp cosmic-panel cosmic-files cosmic-edit cosmic-randr xdg-desktop-portal-cosmic
+echo cosmic > /etc/niwa/desktop
+cat > /etc/niwa/screen <<'X'
+#!/bin/sh
+cosmic-randr mode "${4:-Virtual-1}" "$1" "$2" --scale "$3"
+X
+# COSMIC draws each monitor in a thread of its own, and Mesa's software renderer
+# crashes when two of them draw at the same moment. On one processor they cannot.
+cat > /usr/local/bin/cosmic-comp <<'X'
+#!/bin/sh
+exec taskset -c 0 /usr/bin/cosmic-comp "$@"
+X
+chmod 755 /usr/local/bin/cosmic-comp
+# The tablet covers only the monitor that has the pointer. This moves the pointer to
+# monitor $1, with a mouse that exists for a moment.
+cat > /etc/niwa/point <<'X'
+#!/usr/bin/python3
+import fcntl, os, struct, sys, time
+REL, X, Y, KEY, LEFT = 2, 0, 1, 1, 0x110
+fd = os.open("/dev/uinput", os.O_WRONLY)
+for request, value in ((0x40045564, REL), (0x40045566, X), (0x40045566, Y), (0x40045564, KEY), (0x40045565, LEFT)):
+    fcntl.ioctl(fd, request, value)
+os.write(fd, struct.pack("80sHHHHi", b"niwa mouse", 3, 1, 1, 1, 0) + bytes(4 * 64 * 4))
+fcntl.ioctl(fd, 0x5501)
+time.sleep(0.4)  # until the desktop has seen it
+for _ in range(60):
+    for kind, code, value in ((REL, X, 100 if sys.argv[1] == "2" else -100), (0, 0, 0)):
+        os.write(fd, struct.pack("llHHi", 0, 0, kind, code, value))
+    time.sleep(0.005)
+time.sleep(0.1)
+X
+chmod 755 /etc/niwa/point
+install -D -o lab -g lab /dev/null /home/lab/.config/cosmic-initial-setup-done # no welcome window
+chown -R lab:lab /home/lab/.config

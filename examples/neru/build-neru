@@ -1,0 +1,18 @@
+#!/bin/bash
+# Builds Neru for Linux and Windows from a clone. The machine keeps Go's cache
+# while it runs, so a second build is faster.
+set -euo pipefail
+mkdir -p build
+if [ -n "${NERU_BIN:-}${NERU_EXE:-}" ]; then
+  cp "${NERU_BIN:-/dev/null}" build/neru; cp "${NERU_EXE:-/dev/null}" build/neru.exe; exit
+fi
+src=${NERU_SRC:?set NERU_SRC to a clone of https://github.com/y3owk1n/neru}
+niwa start neru-build
+git -C "$src" ls-files -z --cached --others --exclude-standard | (cd "$src" && while IFS= read -r -d '' f; do [ ! -f "$f" ] || printf '%s\0' "$f"; done) |
+  COPYFILE_DISABLE=1 tar --no-xattrs -C "$src" --null -T - -cf - |
+  niwa run neru-build sh -c 'rm -rf ~/neru && mkdir ~/neru && tar -xf - -C ~/neru'
+niwa run neru-build sh -c 'cd ~/neru && export GOFLAGS=-buildvcs=false CGO_CFLAGS_ALLOW=-fno-strict-overflow
+  CGO_ENABLED=1 go build -o ~/neru-linux ./cmd/neru && CGO_ENABLED=0 GOOS=windows go build -o ~/neru.exe ./cmd/neru' < /dev/null
+niwa run neru-build sh -c 'cat ~/neru-linux' < /dev/null > build/neru
+niwa run neru-build sh -c 'cat ~/neru.exe' < /dev/null > build/neru.exe
+chmod 755 build/neru

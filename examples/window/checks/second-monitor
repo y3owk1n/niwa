@@ -1,0 +1,9 @@
+#!/bin/bash
+# The same with two monitors, on the one where the window opens.
+set -euo pipefail
+m=$1; . "$(dirname "$0")/../lib.sh"
+niwa monitors "$m" 2; sleep 1
+niwa click "$m" 700 500 --monitor 2 # most desktops open a window on the monitor in use
+niwa key "$m" escape # labwc opens a menu there
+open_page
+press_button 2 1

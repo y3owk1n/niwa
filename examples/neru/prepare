@@ -22,10 +22,14 @@ if [ "$m" = gnome ]; then
 fi
 start_neru
 approved() { niwa run "$m" sh -c 'ls ~/.local/state/neru/remote-desktop.*' >/dev/null 2>&1; }
-if [ "$m" = gnome ] || [ "$m" = kde ]; then
+if [ "$m" = gnome ] || [ "$m" = kde ] || [ "$m" = cosmic ]; then
   sleep 3
   for _ in 1 2 3 4 5; do # the first click after a login can be lost
-    if [ "$m" = kde ]; then niwa click "$m" 1190 703; else niwa click "$m" 885 323; sleep 1; niwa click "$m" 926 189; fi
+    case $m in
+      kde) niwa click "$m" 1190 703 ;;
+      cosmic) niwa click "$m" 1285 725 ;;
+      gnome) niwa click "$m" 885 323; sleep 1; niwa click "$m" 926 189 ;;
+    esac
     sleep 1.5; approved && break
   done
   approved || { niwa shot "$m" "$PWD/build/prepare-$m.png"; echo "the prompt was not approved"; exit 1; }

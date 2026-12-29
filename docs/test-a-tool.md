@@ -63,11 +63,64 @@ commands in a check:
 - `niwa key "$1" super+q` presses keys together.
 - `niwa click "$1" 640 400` clicks at a pixel of the screenshot.
 - `niwa shot "$1" build/hello.png` saves a screenshot.
+- `niwa find "$1" ff00ff` prints where a colour is on the screen. Give a button an
+  unusual colour to find out where it is.
 
 An app needs time to open. Repeat a query until it succeeds, as `start_neru`
 does in [the Neru example](../examples/neru/lib.sh).
 
+[`examples/window`](../examples/window) clicks a button in a browser this way.
+
+To watch a check while it runs, open the screen with `niwa view gnome`.
+
 To test on Windows as well, read [Test on Windows](windows.md).
+
+## Test with two monitors
+
+Every machine starts with one monitor, and each check starts with one again.
+
+1. Turn the second monitor on.
+
+	```sh
+	niwa monitors "$1" 2
+	```
+
+	The desktop sees this as a new cable. The second monitor has 1024 by 768
+	pixels on Linux, and 1920 by 1080 pixels on Windows.
+
+2. To give it a different scale, set its size and scale.
+
+	```sh
+	niwa screen "$1" 1280x800 1.25 --monitor 2
+	```
+
+3. Add `--monitor 2` to `click`, `shot`, or `find`. The pixels start at the top left
+   corner of that monitor.
+
+	```sh
+	niwa click "$1" 640 400 --monitor 2
+	```
+
+Most desktops open a new window on the monitor that you clicked last.
+
+To compare a position that your tool reports with a pixel, use the output of
+`niwa monitors "$1"`. Divide the pixel by the scale, then add the `X` or `Y` of the
+monitor.
+
+## Build the tool inside a machine
+
+A tool that needs a Linux compiler can build in a machine of its own. The
+`build` commands can use niwa.
+
+```sh
+niwa start hello-build
+tar -cf - src | niwa run hello-build tar -xf -
+niwa run hello-build make -C src </dev/null
+niwa run hello-build cat src/hello </dev/null > build/hello
+```
+
+[Add a machine](add-a-machine.md) shows how to define `hello-build` in your repo.
+[The Neru example](../examples/neru) builds this way.
 
 ## Prepare a machine once
 

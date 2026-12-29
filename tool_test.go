@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -49,6 +50,38 @@ func TestWindowsReportsMistakes(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := run(c.args); err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("got %v, want an error with %q", err, c.want)
+			}
+		})
+	}
+}
+
+// A tool can bring its own machines, but not replace one of niwa's, because all
+// tools share them.
+func TestToolMachines(t *testing.T) {
+	t.Setenv("NIWA_HOME", t.TempDir())
+	for name, c := range map[string]struct{ file, want string }{
+		"its own machine": {"mine.sh", "limactl"}, // it was found, and Lima is asked to start it
+		"a name niwa has": {"gnome.sh", "rename it"},
+		"no such machine": {"other.sh", "no machine named mine"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("PATH", "/usr/bin:/bin") // no limactl
+			write := func(file, text string) {
+				file = filepath.Join(dir, file)
+				if err := errors.Join(os.MkdirAll(filepath.Dir(file), 0o755), os.WriteFile(file, []byte(text), 0o644)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write("niwa.toml", "name = \"x\"\nrecipes = \"machines\"")
+			write("machines/"+c.file, "# Mine.\n# image: debian-13\n# parts: linux\n")
+			t.Chdir(dir)
+			machine := "mine"
+			if c.want == "rename it" {
+				machine = "gnome"
+			}
+			if err := run([]string{"create", machine}); err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Fatalf("got %v, want an error with %q", err, c.want)
 			}
 		})

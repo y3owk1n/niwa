@@ -1,0 +1,16 @@
+#!/bin/bash
+# The same with two monitors, for a window on the second one.
+set -euo pipefail
+m=$1; . "$(dirname "$0")/../lib.sh"
+niwa monitors "$m" 2; sleep 1
+start_neru
+niwa click "$m" 700 500 --monitor 2 # a new window opens on the monitor in use
+niwa key "$m" escape # labwc opens a menu there
+open_form mark
+for _ in $(seq 40); do
+  for on in 2 1; do niwa find "$m" ff00ff --monitor $on >/dev/null 2>&1 && break 2; done
+  sleep 0.3
+done
+echo "the window is on monitor $on"
+[ $on = 2 ] || { niwa click "$m" 700 700 --monitor 1; sleep 0.5; } # Neru labels the monitor with the pointer
+on_target $on

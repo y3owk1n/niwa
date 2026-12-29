@@ -11,6 +11,8 @@ until [ -S "$XDG_RUNTIME_DIR/bus" ]; do sleep 0.1; done
 [ ! -x /etc/niwa/start ] || /etc/niwa/start
 # Browsers only join accessibility if it is on when they start.
 busctl --user set-property org.a11y.Bus /org/a11y/bus org.a11y.Status IsEnabled b true
-export -p > /tmp/session.env
+# With these tokens, every app would open where this script was started.
+unset XDG_ACTIVATION_TOKEN DESKTOP_STARTUP_ID HL_INITIAL_WORKSPACE_TOKEN
+export -p | grep -v ' PROFILEREAD=' > /tmp/session.env # openSUSE's is read-only
 X
 chmod 755 /usr/local/bin/niwa-session

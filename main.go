@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 )
 
@@ -45,6 +46,16 @@ func run(args []string) error {
 		return fmt.Errorf("%s needs a machine, see: niwa help", cmd)
 	}
 	m, args := machine(args[0]), args[1:]
+	monitor := 1
+	switch cmd {
+	case "click", "find", "screen", "shot":
+		if i := slices.Index(args, "--monitor"); i >= 0 {
+			if v := strings.Join(args[i+1:], " "); v != "1" && v != "2" {
+				return errors.New("--monitor is 1 or 2, at the end")
+			}
+			monitor, args = int(args[i+1][0]-'0'), args[:i]
+		}
+	}
 	need := func(n int, what string) error {
 		if len(args) < n {
 			return fmt.Errorf("usage: niwa %s MACHINE %s", cmd, what)
@@ -52,7 +63,7 @@ func run(args []string) error {
 		return nil
 	}
 	switch cmd {
-	case "create", "up", "down", "delete":
+	case "create", "start", "up", "down", "delete":
 		unlock, err := m.lock()
 		if err != nil {
 			return err
@@ -62,6 +73,8 @@ func run(args []string) error {
 	switch cmd {
 	case "create":
 		return m.create()
+	case "start":
+		return m.begin()
 	case "up":
 		return up(m)
 	case "down":
@@ -101,13 +114,33 @@ func run(args []string) error {
 		if _, err := fmt.Sscan(strings.Join(args, " "), &x, &y); err != nil {
 			return errors.New("usage: niwa click MACHINE X Y")
 		}
-		return m.click(x, y)
+		return m.click(monitor, x, y)
+	case "find":
+		if err := need(1, "RRGGBB"); err != nil {
+			return err
+		}
+		return m.find(monitor, args[0])
+	case "screen":
+		if err := need(1, "WIDTHxHEIGHT [SCALE]"); err != nil {
+			return err
+		}
+		return m.screen(monitor, args[0], append(args[1:], "1")[0])
+	case "monitors":
+		if len(args) == 0 {
+			return m.listMonitors()
+		}
+		if args[0] != "1" && args[0] != "2" {
+			return errors.New("usage: niwa monitors MACHINE [1|2]")
+		}
+		return m.monitors(args[0])
+	case "view":
+		return m.view()
 	case "shot":
 		file := string(m) + ".png"
 		if len(args) > 0 {
 			file = args[0]
 		}
-		if err := m.shot(file); err != nil {
+		if err := m.shot(monitor, file); err != nil {
 			return err
 		}
 		fmt.Println(file)

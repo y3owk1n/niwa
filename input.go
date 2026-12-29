@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -32,12 +34,17 @@ func (m machine) qmp() (*qmp, error) {
 }
 
 func (q *qmp) do(cmd string, args any) error {
+	_, err := q.ask(cmd, args)
+	return err
+}
+
+func (q *qmp) ask(cmd string, args any) (json.RawMessage, error) {
 	msg := map[string]any{"execute": cmd}
 	if args != nil {
 		msg["arguments"] = args
 	}
 	if err := json.NewEncoder(q.conn).Encode(msg); err != nil {
-		return err
+		return nil, err
 	}
 	for { // events arrive between replies
 		var r struct {
@@ -45,13 +52,13 @@ func (q *qmp) do(cmd string, args any) error {
 			Error  *struct{ Desc string }
 		}
 		if err := q.dec.Decode(&r); err != nil {
-			return err
+			return nil, err
 		}
 		if r.Error != nil {
-			return errors.New(r.Error.Desc)
+			return nil, errors.New(r.Error.Desc)
 		}
 		if r.Return != nil {
-			return nil
+			return *r.Return, nil
 		}
 	}
 }
@@ -111,10 +118,31 @@ func (m machine) key(combo string) error {
 	return q.press(strings.Split(combo, "+")...)
 }
 
-func (m machine) click(x, y int) error {
-	w, h, err := m.size()
+// click clicks a pixel of a monitor's screenshot. The tablet covers the whole
+// desktop, so the pixel is first placed on that.
+func (m machine) click(monitor, x, y int) error {
+	p, err := m.picture(monitor)
 	if err != nil {
 		return err
+	}
+	if m.windows() && monitor == 2 {
+		return m.windowsClick(x, y)
+	}
+	at, all := box{W: 1, H: 1}, box{W: 1, H: 1}
+	if m.windows() {
+		// Its tablet covers the first monitor only.
+	} else if layout := m.layout(); len(layout) >= monitor {
+		at, all = layout[monitor-1], whole(layout)
+		// On a desktop with this script, the tablet covers only the monitor that has
+		// the pointer. The script moves the pointer to the right one.
+		if len(layout) > 1 && m.ssh(inSession([]string{"/etc/niwa/point", strconv.Itoa(monitor)}), nil, io.Discard, io.Discard) == nil {
+			all = at
+		}
+	} else if monitor > 1 {
+		return fmt.Errorf("monitor %d of %s is off, run: niwa monitors %s %d", monitor, m, m, monitor)
+	}
+	tablet := func(pixel, size int, at, length, from, total float64) int {
+		return int((at + float64(pixel)/float64(size)*length - from) / total * 32767)
 	}
 	q, err := m.qmp()
 	if err != nil {
@@ -127,7 +155,8 @@ func (m machine) click(x, y int) error {
 	}
 	event := func(kind string, data map[string]any) any { return map[string]any{"type": kind, "data": data} }
 	return errors.Join(
-		send(event("abs", map[string]any{"axis": "x", "value": x * 32767 / w}), event("abs", map[string]any{"axis": "y", "value": y * 32767 / h})),
+		send(event("abs", map[string]any{"axis": "x", "value": tablet(x, p.Bounds().Dx(), at.X, at.W, all.X, all.W)}),
+			event("abs", map[string]any{"axis": "y", "value": tablet(y, p.Bounds().Dy(), at.Y, at.H, all.Y, all.H)})),
 		send(event("btn", map[string]any{"button": "left", "down": true})),
 		send(event("btn", map[string]any{"button": "left", "down": false})),
 	)
