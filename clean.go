@@ -12,6 +12,9 @@ import (
 // clean deletes what the machines do not need to run. They and their saved states
 // stay as they are.
 func clean() error {
+	if err := os.MkdirAll(home(), 0o755); err != nil { // to ask how full its disk is
+		return err
+	}
 	// A build reads some of these files.
 	locks, err := os.ReadDir(filepath.Join(home(), "locks"))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -27,16 +30,22 @@ func clean() error {
 		}
 		defer unlock()
 	}
+	// The size of a file says little here. On a Mac, copies can share their space.
 	free := func(what string, drop func(string) error, paths ...string) error {
-		var size int64
+		before, err := freeSpace()
+		if err != nil {
+			return err
+		}
 		for _, p := range paths {
-			size += diskUse(p)
 			if err := drop(p); err != nil {
 				return err
 			}
-			size -= diskUse(p)
 		}
-		fmt.Printf("%6.1f GB  %s\n", float64(size)/1e9, what)
+		after, err := freeSpace()
+		if err != nil {
+			return err
+		}
+		fmt.Printf("%6.1f GB  %s\n", float64(max(0, after-before))/1e9, what)
 		return nil
 	}
 	downloads, err := os.UserCacheDir()
@@ -59,6 +68,15 @@ func clean() error {
 		free("copies of the Windows installer", shorten, installers...),
 		free("evidence of failed checks", os.RemoveAll, filepath.Join(home(), "failed")),
 	)
+}
+
+// freeSpace is the number of bytes that are free on the disk with the machines.
+func freeSpace() (int64, error) {
+	var s syscall.Statfs_t
+	if err := syscall.Statfs(home(), &s); err != nil {
+		return 0, fmt.Errorf("read the free space of %s: %w", home(), err)
+	}
+	return int64(s.Bavail) * int64(s.Bsize), nil
 }
 
 // shorten keeps the first MB of a file.
