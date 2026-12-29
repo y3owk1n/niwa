@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -61,6 +62,54 @@ func loadTool() (*tool, error) {
 		}
 		dir = filepath.Dir(dir)
 	}
+}
+
+const firstTool = `name = "%[1]s"
+# Runs on this computer. The machines are ARM64.
+# build = "CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o build/%[1]s ."
+# Copied to the machine, to a folder on its PATH.
+# files = ["build/%[1]s"]
+checks = "checks"
+machines = ["fedora"]
+`
+
+const firstCheck = `#!/bin/bash
+# Runs on this computer. $1 is the name of the machine.
+set -euo pipefail
+out=$(niwa run "$1" uname) # run your tool here
+[ "$out" = Linux ] || { echo "want Linux, got $out"; exit 1; }
+`
+
+// initTool writes a niwa.toml and a check that passes, and replaces no file.
+func initTool() error {
+	dir, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	name := regexp.MustCompile(`[^A-Za-z0-9._-]+`).ReplaceAllString(filepath.Base(dir), "-")
+	files := []struct {
+		path, text string
+		mode       os.FileMode
+	}{
+		{"niwa.toml", fmt.Sprintf(firstTool, name), 0o644},
+		{"checks/works", firstCheck, 0o755},
+	}
+	for _, f := range files {
+		if _, err := os.Lstat(f.path); err == nil {
+			return fmt.Errorf("%s exists", f.path)
+		}
+	}
+	if err := os.MkdirAll("checks", 0o755); err != nil {
+		return err
+	}
+	for _, f := range files {
+		if err := os.WriteFile(f.path, []byte(f.text), f.mode); err != nil {
+			return err
+		}
+		fmt.Println(f.path)
+	}
+	fmt.Fprintln(os.Stderr, "run the check with: niwa check")
+	return nil
 }
 
 // command runs something of the tool's on this computer, with niwa on PATH.

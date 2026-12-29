@@ -11,6 +11,7 @@ covers what the commands read, write, and assume.
 | `niwa create` | Builds a machine again when its last build did not finish, or when you add `--again`. Turns each one off when you name several. |
 | `niwa list` | Prints the name, the state, and the size on disk. Says when a machine should be built again, because its script or QEMU changed. |
 | `niwa start` | Starts from the saved state. It does nothing to a machine that already runs, and it needs no `niwa.toml`. |
+| `niwa init` | Writes `niwa.toml` and `checks/works` in the current folder. When one of them exists, writes nothing and fails. |
 | `niwa up` | Builds a missing machine, as `niwa check` does. |
 | `niwa push` | Copies `files` again. It does not run `build`. |
 | `niwa down` | Turns the machine off at once. Only saved states remain. `--all` turns off every machine that no other niwa uses. |

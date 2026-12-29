@@ -5,6 +5,9 @@ builds the tool, resets each machine, copies the tool in, and runs the checks.
 
 [Install niwa](../README.md#install) first.
 
+To start with a check that passes, run `niwa init` and then `niwa check` in the folder
+of your tool. Then change `niwa.toml` and `checks/works` as the steps below show.
+
 ## Write the first check
 
 These steps test a Go command line tool called `hello`, which prints `hello`. The

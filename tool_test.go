@@ -38,6 +38,31 @@ func TestCheckReportsMistakes(t *testing.T) {
 	}
 }
 
+// The files that init writes work as they are, and it never replaces one.
+func TestInit(t *testing.T) {
+	t.Setenv("NIWA_HOME", t.TempDir())
+	dir := filepath.Join(t.TempDir(), "my tool")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	if err := run([]string{"init"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"check", "typo"}); err == nil || !strings.Contains(err.Error(), "the checks are: works") {
+		t.Fatalf("got %v, want an error that lists the check", err)
+	}
+	if err := os.WriteFile("niwa.toml", []byte("mine"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"init"}); err == nil || !strings.Contains(err.Error(), "niwa.toml exists") {
+		t.Fatalf("got %v, want an error that names the file", err)
+	}
+	if b, err := os.ReadFile("niwa.toml"); err != nil || string(b) != "mine" {
+		t.Fatalf("init changed niwa.toml to %q, %v", b, err)
+	}
+}
+
 // A name that is neither a check nor a machine stops niwa before the build.
 func TestCheckReportsTypo(t *testing.T) {
 	t.Setenv("NIWA_HOME", t.TempDir())
