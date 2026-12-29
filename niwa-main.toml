@@ -1,0 +1,34 @@
+# The manifest `oku add github:y3owk1n/niwa#niwa-main` reads, which builds the
+# newest commit of main.
+[package]
+name = "niwa"
+description = "Tests a tool on disposable Linux desktops, built from the main branch"
+homepage = "https://github.com/y3owk1n/niwa"
+
+# The version is <date>-<commit>, such as 2026.12.29-282b069.
+[version]
+from = "git-branch"
+repo = "https://github.com/y3owk1n/niwa"
+branch = "main"
+
+[build]
+needs = ["git"]
+deps = [{ ref = "./.oku/go.toml", version = "~1.27" }]
+source = { git = "https://github.com/y3owk1n/niwa", tag = "{{tag}}" }
+when = { os = "darwin", arch = "arm64" }
+
+# niwa runs limactl, and Lima runs qemu.
+[runtime]
+deps = [{ ref = "./.oku/lima.toml", version = "~2.3" }, "./.oku/qemu.toml"]
+
+[[build.step]]
+vendor = "go"
+
+[[build.step]]
+run = "mkdir -p {{prefix}}/libexec && go build -mod=vendor -trimpath -ldflags='-s -w' -o {{prefix}}/libexec/niwa ."
+shell = "sh"
+env = { CGO_ENABLED = "0", GOFLAGS = "-buildvcs=false" }
+
+# oku writes a program that puts the runtime deps on niwa's PATH.
+[[build.step]]
+install = { bin = [{ name = "niwa", run = "{{prefix}}/libexec/niwa" }] }

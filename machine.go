@@ -12,7 +12,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
 	"strings"
 	"syscall"
@@ -21,9 +20,6 @@ import (
 
 //go:embed machines
 var recipes embed.FS
-
-//go:embed setup.sh
-var setupScript string
 
 // A machine is a Lima VM built from the recipe of the same name.
 type machine string
@@ -43,25 +39,10 @@ func (m machine) exists() bool {
 	return err == nil
 }
 
-// setup fetches Lima and QEMU on a Mac. Elsewhere they come from PATH.
-func setup() error {
-	if runtime.GOOS != "darwin" {
-		_, err := exec.LookPath("limactl")
-		return err
-	}
-	c := exec.Command("bash", "-c", setupScript, "setup", filepath.Join(home(), "tools"))
-	c.Stdout, c.Stderr = os.Stderr, os.Stderr
-	return c.Run()
-}
-
+// limactl comes from PATH, and finds QEMU there too.
 func limactl(args ...string) *exec.Cmd {
-	tools := filepath.Join(home(), "tools", "bin")
-	bin := filepath.Join(tools, "limactl")
-	if _, err := os.Stat(bin); err != nil {
-		bin = "limactl"
-	}
-	c := exec.Command(bin, args...)
-	c.Env = append(os.Environ(), "LIMA_HOME="+filepath.Join(home(), "lima"), "PATH="+tools+":"+os.Getenv("PATH"))
+	c := exec.Command("limactl", args...)
+	c.Env = append(os.Environ(), "LIMA_HOME="+filepath.Join(home(), "lima"))
 	return c
 }
 
@@ -223,7 +204,7 @@ func (m machine) reset(tag string) error {
 		return err
 	}
 	if err := m.lima("snapshot", "apply", string(m), "--tag", tag); err != nil {
-		return err
+		return fmt.Errorf("%w\na saved machine loads only in the QEMU that saved it. After a QEMU update, run: niwa delete %s && niwa create %s", err, m, m)
 	}
 	return m.waitFor(20*time.Second, fmt.Sprintf("sudo date -s @%d", time.Now().Unix()))
 }

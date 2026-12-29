@@ -1,0 +1,19 @@
+# oku can read Lima's releases without a manifest, but then leaves out limactl,
+# the one program that niwa runs.
+[package]
+name = "lima"
+description = "Runs the virtual machines that niwa uses"
+homepage = "https://lima-vm.io"
+license = "Apache-2.0"
+signer_workflow = "lima-vm/lima/.github/workflows/release.yml"
+attestations = true
+
+[version]
+from = "github-releases"
+repo = "lima-vm/lima"
+
+[[artifact]]
+match = { os = "darwin", arch = "arm64" }
+url = "https://github.com/lima-vm/lima/releases/download/v{{version}}/lima-{{version}}-Darwin-arm64.tar.gz"
+sha256_url = "https://github.com/lima-vm/lima/releases/download/v{{version}}/SHA256SUMS"
+bin = ["bin/limactl"]

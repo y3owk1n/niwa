@@ -38,9 +38,8 @@ code may work for Windows unchanged.
 These parts are missing:
 
 - **The installer.** Microsoft offers the ARM64 ISO only as a manual download.
-- **A TPM.** Windows 11 requires this security chip. Lima emulates one with
-  `swtpm`, and `niwa setup` does not install `swtpm`.
 - **The commands inside the machine.** niwa uses `sudo`, `tar`, and `/opt`, and
   Windows needs its own version of each.
+- **Automatic login.** Lima logs Windows in by itself only once, during setup.
 - **The desktop session.** On Windows, an SSH command runs outside the desktop, so
   `niwa app` needs another way to start a program.

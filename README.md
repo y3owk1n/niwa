@@ -9,26 +9,25 @@ takes one to two seconds.
 ## Requirements
 
 - A Mac with Apple silicon
-- Go 1.27 or later
+- [Lima](https://lima-vm.io) 2.3 and QEMU 11, which oku installs with niwa
 - 1 GB of disk for Lima and QEMU, and 1 to 9 GB for each machine
 - 4 GB of memory for each machine that runs
 
+## Install
+
+```sh
+oku add github:y3owk1n/niwa#niwa-main
+```
+
+[oku](https://github.com/y3owk1n/oku) builds the newest commit and installs Lima
+and QEMU for niwa only. They do not appear on your `PATH`.
+
+To build niwa yourself, run `oku sync && oku allow` in this repo, and then
+`go build -o bin/niwa .`. Without oku, install Go 1.27, Lima, and QEMU first.
+
 ## Start a machine
 
-1. Build niwa and add it to your `PATH`.
-
-	```sh
-	go build -o bin/niwa .
-	export PATH=$PWD/bin:$PATH
-	```
-
-2. Download Lima and QEMU into `~/.niwa`.
-
-	```sh
-	niwa setup
-	```
-
-3. Build the plain Fedora machine and run a command on it.
+1. Build the plain Fedora machine and run a command on it.
 
 	```sh
 	niwa create fedora
@@ -37,7 +36,7 @@ takes one to two seconds.
 
 	The command prints `Fedora release 44 (Forty Four)`.
 
-4. Stop the machine.
+2. Stop the machine.
 
 	```sh
 	niwa down fedora

@@ -1,0 +1,87 @@
+# Written by oku. Commit this file, and change it with oku commands only.
+
+include = []
+
+[[package]]
+name = 'go'
+ref = './.oku/go.toml'
+manifest_sha256 = '2022b9ea9d9e33afb9ca6a565a6ec9b4655f57311f5c8db4f0a5d6fe81b191ae'
+version = '1.27.5'
+tag = 'go1.27.5'
+
+[package.platform]
+[package.platform.darwin-arm64]
+strategy = 'artifact'
+url = 'https://dl.google.com/go/go1.27.5.darwin-arm64.tar.gz'
+sha256 = 'fc3e42ad253316ca380b8c79650e5949a2070035240bcba14020400eef19d2b0'
+verified = 'checksum-file'
+
+[[package]]
+name = 'gofumpt'
+ref = 'github:mvdan/gofumpt'
+commit = '6be1f57cd2833ea5aba21e359effc54463b4e734'
+manifest_sha256 = 'd59a925191cd2b5c4b62e0ad97d0eaec628a2f9c1f19edeb79225c47d8037ac2'
+version = '0.12.0'
+tag = 'v0.12.0'
+inferred = true
+manifest = "[package]\nname = \"gofumpt\"\nhomepage = \"https://github.com/mvdan/gofumpt\"\n\n[version]\nfrom = \"github-releases\"\nrepo = \"mvdan/gofumpt\"\nstrip_prefix = \"v\"\n\n[[artifact]]\nmatch = { os = \"linux\", arch = \"amd64\" }\nurl = \"https://github.com/mvdan/gofumpt/releases/download/{{tag}}/gofumpt_{{tag}}_linux_amd64\"\nbin = [\"gofumpt\"]\n\n[[artifact]]\nmatch = { os = \"darwin\", arch = \"amd64\" }\nurl = \"https://github.com/mvdan/gofumpt/releases/download/{{tag}}/gofumpt_{{tag}}_darwin_amd64\"\nbin = [\"gofumpt\"]\n\n[[artifact]]\nmatch = { os = \"windows\", arch = \"amd64\" }\nurl = \"https://github.com/mvdan/gofumpt/releases/download/{{tag}}/gofumpt_{{tag}}_windows_amd64.exe\"\nbin = [\"gofumpt.exe\"]\n\n[[artifact]]\nmatch = { os = \"linux\", arch = \"arm64\" }\nurl = \"https://github.com/mvdan/gofumpt/releases/download/{{tag}}/gofumpt_{{tag}}_linux_arm64\"\nbin = [\"gofumpt\"]\n\n[[artifact]]\nmatch = { os = \"darwin\", arch = \"arm64\" }\nurl = \"https://github.com/mvdan/gofumpt/releases/download/{{tag}}/gofumpt_{{tag}}_darwin_arm64\"\nbin = [\"gofumpt\"]\n\n[[artifact]]\nmatch = { os = \"linux\", arch = \"386\" }\nurl = \"https://github.com/mvdan/gofumpt/releases/download/{{tag}}/gofumpt_{{tag}}_linux_386\"\nbin = [\"gofumpt\"]\n\n[[artifact]]\nmatch = { os = \"windows\", arch = \"386\" }\nurl = \"https://github.com/mvdan/gofumpt/releases/download/{{tag}}/gofumpt_{{tag}}_windows_386.exe\"\nbin = [\"gofumpt.exe\"]\n\n[[artifact]]\nmatch = { os = \"linux\", arch = \"arm\" }\nurl = \"https://github.com/mvdan/gofumpt/releases/download/{{tag}}/gofumpt_{{tag}}_linux_arm\"\nbin = [\"gofumpt\"]\n"
+
+[package.platform]
+[package.platform.darwin-arm64]
+strategy = 'artifact'
+url = 'https://github.com/mvdan/gofumpt/releases/download/v0.12.0/gofumpt_v0.12.0_darwin_arm64'
+sha256 = '1a3e325b956ed12c21031d9e13382bd51a4fabb57de8d40428819b9583c3cfb9'
+verified = 'published'
+
+[[package]]
+name = 'gopls'
+ref = 'go:golang.org/x/tools/gopls'
+manifest_sha256 = 'e7f00a3b4d9aedb853553a6a36d0a2539ba5d2a273d38cf23e8b32d4da328a5e'
+version = '0.25.0'
+inferred = true
+manifest = "[package]\nname = \"gopls\"\nhomepage = \"https://pkg.go.dev/golang.org/x/tools/gopls\"\n\n[version]\nfrom = \"go\"\nrepo = \"golang.org/x/tools/gopls\"\n\n[build]\ndeps = [{ ref = \"./.oku/go.toml\", version = \"1.27\" }]\n\n[[build.step]]\nvendor = \"go\"\npackage = \"golang.org/x/tools/gopls\"\n"
+
+[package.platform]
+[package.platform.darwin-arm64]
+strategy = 'build'
+vendor_sha256 = '1d8a15e13acb9e3c42ab29d08c8e3b8a39188ad1d8e97b7106200e733fb9a91f'
+
+[[package.dep]]
+name = 'go'
+ref = './.oku/go.toml'
+manifest_sha256 = '2022b9ea9d9e33afb9ca6a565a6ec9b4655f57311f5c8db4f0a5d6fe81b191ae'
+version = '1.27.5'
+tag = 'go1.27.5'
+
+[package.dep.platform]
+[package.dep.platform.darwin-arm64]
+strategy = 'artifact'
+url = 'https://dl.google.com/go/go1.27.5.darwin-arm64.tar.gz'
+sha256 = 'fc3e42ad253316ca380b8c79650e5949a2070035240bcba14020400eef19d2b0'
+verified = 'checksum-file'
+
+[[package]]
+name = 'lima'
+ref = './.oku/lima.toml'
+manifest_sha256 = '4d00f3c82f663ed00751c59761877a91efd5e36a62a41ba255039c34db92a5ae'
+version = '2.3.2'
+signer_workflow = 'lima-vm/lima/.github/workflows/release.yml'
+tag = 'v2.3.2'
+
+[package.platform]
+[package.platform.darwin-arm64]
+strategy = 'artifact'
+url = 'https://github.com/lima-vm/lima/releases/download/v2.3.2/lima-2.3.2-Darwin-arm64.tar.gz'
+sha256 = '40fcf4757d218735382c25ac69b82eb6cff87e85f55eb476352372080d92cf51'
+verified = 'sigstore'
+
+[[package]]
+name = 'qemu'
+ref = './.oku/qemu.toml'
+manifest_sha256 = '9f43f53555d0ef962e95979e34d1cd6fc4e16047647d45d38b3a40a89cc8073f'
+version = '11.2.0'
+
+[package.platform]
+[package.platform.darwin-arm64]
+strategy = 'build'
+impure = true

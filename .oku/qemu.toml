@@ -1,0 +1,89 @@
+# QEMU for Macs with Apple silicon. The project publishes no Mac build, so this
+# takes Homebrew's packages of it and of the libraries it needs. Homebrew itself
+# is not used. Each line of the list is a package, its path in Homebrew's
+# registry, and the sha256 of the download. Update all the lines together.
+[package]
+name = "qemu"
+description = "Machine emulator that runs niwa's machines"
+homepage = "https://www.qemu.org"
+license = "GPL-2.0-only"
+
+[version]
+value = "11.2.0"
+
+[host]
+xcode-clt = { path = "/Library/Developer/CommandLineTools/usr/bin/install_name_tool", install = "xcode-select --install" }
+
+[build]
+when = { os = "darwin", arch = "arm64" }
+
+# The registry wants a token header on each download, which a fetch step cannot
+# send. So this step uses the network, and checks every download itself.
+[[build.step]]
+network = true
+shell = "bash"
+run = '''
+set -euo pipefail
+opt={{prefix}}/opt; mkdir -p "$opt" dl
+get() {
+  curl -sSfL --retry 3 -H 'Authorization: Bearer QQ==' -o "dl/$1.tgz" "https://ghcr.io/v2/homebrew/core/$2/blobs/sha256:$3"
+  echo "$3  dl/$1.tgz" | shasum -a 256 -c - >/dev/null
+  mkdir "dl/$1"; tar -xzf "dl/$1.tgz" -C "dl/$1"; mv "dl/$1"/*/* "$opt/$1"
+}
+export -f get; export opt
+xargs -P 8 -L 1 bash -euo pipefail -c 'get "$@"' _ <<'LIST'
+ca-certificates ca-certificates 82eb52f6bfef137aa2110e1b6fd0f4cdc85f38e135d145859370693332c4c36b
+capstone capstone a6fbf1343829afa5521e8fdba9f0d05246cad3c8caf4833af6d826baaf0db795
+dtc dtc 2b800aed01f5ebfc9cbb685536ad1625d1d702ab850bd34639865d3457c4f2e8
+gettext gettext 98a116d35792ccd730360ffc8c0d8fc5799b2282b96bb7696192c573f064a331
+glib glib 501f09d5ec7a42388a5add8e346d8d94ee160a6bcd8cc1dc18cfda7b1441d9e9
+gmp gmp b30bf31c50c294e0981d2a7cb4c149e9c43f50f3cf4f7f552c3dcf9da66b95b5
+gnutls gnutls 0f91625c5ac8e6d4542de6eb8b484fa78074dc9b23c01afa7471cd08f2d9791f
+jpeg-turbo jpeg-turbo 547c7e2f314deaf41889c8f331770dc8a988a0e02f00d6f8884face966d0c1c3
+json-c json-c 5624048dbb067f1a6d3784081029c3d738edeefd57188ce6724bb93d01aa53aa
+libidn2 libidn2 1eb02bfa40ec00b7ea64d8608fcf2115069d99de5a35eb3e2b3ac444a695ea46
+libpng libpng 4a19305bc04b5f483175715848091471f7b710e941c2c8c8f38ad15187758be8
+libslirp libslirp 3d43e8dcfde37a344d59125d92ef9edb5e9cdd922691753ff5f3d7d3702af07a
+libssh libssh 69507118740589ed52f4b4328694eeed6a07166527e001f0d43f9c6a86b09d1f
+libtasn1 libtasn1 973e0fd7d529808f53fa9ae281020bcbcc750a1dff60e5e5bc37c0da274cca5e
+libunistring libunistring 5001abe192babcfaf0f97ad322e2e59958d0d991de3da9f2e941b24924b8a2b8
+libusb libusb a8d271bd5d9e7065987960caa52a9130d7fe6321ff1bad751499e465d0413e38
+libyaml libyaml a31294e0c9b02c3388c5b1b75c81074a1babb3a5c8663e350572012866e7ac54
+lz4 lz4 e2405182df5da832736e4540e80eea06b9494a8bd6befe6729b8d9c9e7d3b701
+lzo lzo 6bb0401c41a18fd37071ec9591fe053a808f07552ff7ea22542faa470eb8e589
+ncurses ncurses 3fe0a6d4482023f880e9542af63e9229c6fcd7456b46e88b5d2d4703eb2ec943
+nettle nettle 01050aa13ce3825fc1b81f1a3c5994a165301b9d5223a9fb9015d122bde5ca3e
+openssl@4 openssl/4 5113ce59c9aa7434c1bc3fd30e0c6d8d37454e345d1dba5fbe2d0492a88fc8b9
+p11-kit p11-kit 5d529f086a87a2d2e6dc22b48e43502943cbd900bc2e3350a32b1337078eabb2
+pcre2 pcre2 5b3afb3d71d965685599d42dbebd99fdef88dcbd21a016589bbdb1bbfec9e6d0
+pixman pixman 86f5fc013d2b22bbe41c1c14661287bf8e8e4c3ac95cd05b08b886d24918fe34
+qemu qemu cbd58aa7589aff5d1427928de8edfe9944f62b688d2b61b619828438847c0059
+snappy snappy 0b5ff66b47727b8af0cc62797ff3bd88632be5a6de6d03786a706114d8883488
+vde vde 1e3ffe05a0f354b3909f74d3374fc036156c438147f5ac8dd34a8f747071e9f8
+xz xz b0519a63e2489668884ccf7260a35a8357f65c72b44659ef993f424bcdd428bd
+zstd zstd 7c49194de54641895c5c965446472552d4619e30170eb8fd9d10eef223919730
+LIST
+
+# The packages name their libraries by placeholder. Point them at this folder.
+find "$opt" -type f \( -name '*.dylib' -o -perm -111 \) | while read -r m; do
+  file -b "$m" | grep -q Mach-O || continue
+  chmod u+w "$m"; args=()
+  while read -r l; do
+    n=$(sed -E "s|@@HOMEBREW_PREFIX@@/opt/|$opt/|; s|@@HOMEBREW_CELLAR@@/([^/]+)/[^/]+/|$opt/\1/|" <<<"$l")
+    [ "$n" = "$l" ] || args+=(-change "$l" "$n")
+  done < <(otool -L "$m" | tail -n +2 | awk '{print $1}')
+  [ ${#args[@]} -eq 0 ] || install_name_tool "${args[@]}" "$m" 2>/dev/null
+  codesign -f -s - "$m" 2>/dev/null
+done
+
+# macOS lets a program start virtual machines only with this entitlement.
+cat > hv.plist <<'X'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict><key>com.apple.security.hypervisor</key><true/></dict></plist>
+X
+codesign -f -s - --entitlements hv.plist "$opt"/qemu/bin/qemu-system-aarch64
+mkdir -p {{prefix}}/bin {{prefix}}/share
+for b in qemu-system-aarch64 qemu-img; do ln -s "../opt/qemu/bin/$b" "{{prefix}}/bin/$b"; done
+ln -s ../opt/qemu/share/qemu {{prefix}}/share/qemu # Lima looks for the firmware beside bin
+'''

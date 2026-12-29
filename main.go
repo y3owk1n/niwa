@@ -31,8 +31,6 @@ func run(args []string) error {
 	}
 	cmd, args := args[0], args[1:]
 	switch cmd {
-	case "setup":
-		return setup()
 	case "machines":
 		return listRecipes()
 	case "list":

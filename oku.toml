@@ -1,0 +1,17 @@
+# The development toolchain. `oku sync` installs it, `oku allow` lets the shell
+# hook put it on PATH inside this repo.
+[lock]
+platforms = ["darwin-arm64"]
+
+# go: packages build with this go, on the same go line as the go package below.
+[runtimes]
+go = { ref = "./.oku/go.toml", version = "1.27" }
+
+# niwa runs limactl and qemu. A niwa that you build in this repo finds these on
+# PATH. A niwa that oku installs brings the same two, see niwa-main.toml.
+[packages]
+go = { ref = "./.oku/go.toml", version = "1.27" }
+lima = { ref = "./.oku/lima.toml", version = "~2.3" }
+qemu = "./.oku/qemu.toml"
+gofumpt = "github:mvdan/gofumpt"
+gopls = "go:golang.org/x/tools/gopls"

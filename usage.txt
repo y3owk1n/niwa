@@ -1,4 +1,3 @@
-niwa setup                          fetch Lima and QEMU, once
 niwa machines                       the machines it can build
 niwa create MACHINE                 build one, once
 niwa up MACHINE                     build the tool, reset the machine and copy the tool in

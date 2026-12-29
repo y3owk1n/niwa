@@ -52,7 +52,7 @@ A script in `machines/` starts with comments that niwa reads.
 
 | Header | Meaning |
 | --- | --- |
-| `# image:` | A Lima image, such as `fedora-44`, or the URL of a disk image. `ls ~/.niwa/tools/lima/share/lima/templates/_images` lists the Lima images. |
+| `# image:` | A Lima image, such as `fedora-44`, or the URL of a disk image. The [Lima templates](https://github.com/lima-vm/lima/tree/v2.3.2/templates/_images) list the names. |
 | `# parts:` | Scripts from `machines/parts/` to run first, separated by spaces. |
 | `# desktop: yes` | Wait up to 90 seconds for the desktop before saving the machine. |
 
@@ -60,14 +60,13 @@ A script in `machines/` starts with comments that niwa reads.
 
 | Variable | Meaning |
 | --- | --- |
-| `NIWA_HOME` | The folder for tools and machines. The default is `~/.niwa`. |
+| `NIWA_HOME` | The folder for the machines. The default is `~/.niwa`. |
 | `NIWA_DEBIAN_MIRROR` | The Debian server that `niwa create hyprland` uses, such as `http://mirror.sg.gs/debian`. |
 
 ## Files
 
 | Path | Content |
 | --- | --- |
-| `~/.niwa/tools` | Lima and QEMU |
 | `~/.niwa/lima` | The machines and their saved states |
 | `~/.niwa/locks` | One lock file for each machine |
 | `~/Library/Caches/lima` | The images that Lima downloaded |

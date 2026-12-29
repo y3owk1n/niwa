@@ -3,8 +3,7 @@
 Add a `niwa.toml` and a folder of checks to your tool's repo. `niwa check` then
 builds the tool, resets each machine, copies the tool in, and runs the checks.
 
-[Start a machine](../README.md#start-a-machine) first, so that `niwa` is on your
-`PATH` and Lima is installed.
+[Install niwa](../README.md#install) first.
 
 ## Write the first check
 

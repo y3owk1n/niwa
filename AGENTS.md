@@ -22,16 +22,19 @@ that command, in the same commit.
 
 ## Try a change
 
-`usage.txt`, `setup.sh`, and `machines/` are compiled into the binary, so build
-after you edit one.
+`oku sync && oku allow` installs Go, Lima, and QEMU. `oku.toml` lists them for
+work on this repo, and `niwa-main.toml` lists them for users. Change both
+together.
 
-`~/.niwa` holds the user's machines, which take minutes to build. Test `create`,
-`delete`, and `setup` in a separate home:
+`usage.txt` and `machines/` are compiled into the binary, so build after you edit
+one.
+
+`~/.niwa` holds the user's machines, which take minutes to build. Test `create`
+and `delete` in a separate home:
 
 ```sh
 go vet . && go build -o bin/niwa .
 export NIWA_HOME=/tmp/niwa-dev && mkdir -p $NIWA_HOME
-ln -s ~/.niwa/tools $NIWA_HOME/tools    # skip this line to test setup
 bin/niwa create fedora
 ```
 
@@ -47,10 +50,12 @@ its boot, so measure speed on a running one.
 
 ## What the code does not show
 
-- **Run setup over SSH, not in a Lima provision script.** Lima reports a machine
-  as ready when a provision script fails.
+- **Run machine scripts over SSH, not as Lima provision scripts.** Lima reports a
+  machine as ready when a provision script fails.
 - **Turn machines off through QMP.** `limactl stop` presses the power button,
   which KDE can ignore, and then waits for minutes.
+- **Rebuild the machines after a QEMU update.** A saved machine loads only in the
+  QEMU build that saved it.
 - **Set the clock after a reset.** The clock restarts at the time of the save.
 - **Retry the first click after a login.** The desktop can lose it.
 - **Wait before you touch GNOME's overview.** If you close it during the
