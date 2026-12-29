@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 )
 
@@ -48,11 +49,11 @@ func run(args []string) error {
 	monitor := 1
 	switch cmd {
 	case "click", "find", "screen", "shot":
-		if n := len(args); n > 1 && args[n-2] == "--monitor" {
-			if args[n-1] != "1" && args[n-1] != "2" {
-				return errors.New("--monitor is 1 or 2")
+		if i := slices.Index(args, "--monitor"); i >= 0 {
+			if v := strings.Join(args[i+1:], " "); v != "1" && v != "2" {
+				return errors.New("--monitor is 1 or 2, at the end")
 			}
-			monitor, args = int(args[n-1][0]-'0'), args[:n-2]
+			monitor, args = int(args[i+1][0]-'0'), args[:i]
 		}
 	}
 	need := func(n int, what string) error {
