@@ -64,6 +64,11 @@ check on a stopped machine includes its boot, so measure speed on a running one.
 - **Turn off the USB interrupts only for the Windows install.** With them on, the
   installer took an hour. With them off, QEMU 11.2 crashes when it loads a saved
   state.
+- **Restart QEMU after a save.** After a save, QEMU 11.2 on a Mac leaves the
+  firmware's flash chip writable. A machine then hangs when it changes a firmware
+  setting, as `bcdedit` does on Windows.
+- **Do not boot Windows after `niwa down`.** After a few power cuts it stops at a
+  repair screen. `reset` starts it from a saved state instead.
 - **Run Windows desktop commands through port 2222.** Lima's own SSH server runs
   them outside the desktop, where they cannot open a window.
 - **Start every such command with `windowsSession`.** Without it, each command

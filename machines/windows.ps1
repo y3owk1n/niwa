@@ -19,6 +19,14 @@ Set-TimeZone -Id UTC
 Stop-Service wuauserv -Force
 Set-Service wuauserv -StartupType Disabled
 
+# Install the driver of the graphics card that niwa adds at the next start. With
+# the basic driver on, Windows would keep Lima's small screen as its main one.
+$inf = Get-PSDrive -PSProvider FileSystem | ForEach-Object { "$($_.Root)viogpudo\w11\ARM64\viogpudo.inf" } | Where-Object { Test-Path $_ }
+if (!$inf) { throw 'the graphics driver is not on the driver disc' }
+pnputil /add-driver $inf | Out-Null
+if ($LASTEXITCODE) { throw "pnputil failed with $LASTEXITCODE" }
+sc.exe config BasicDisplay start= disabled | Out-Null
+
 # sudo without a prompt, as on Linux.
 Set-ItemProperty HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System ConsentPromptBehaviorAdmin 0
 sudo config --enable normal | Out-Null

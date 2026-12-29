@@ -30,7 +30,10 @@ video: {display: vnc}
 // Without this the installer stops for minutes at a time while it reads its
 // disc, because QEMU's USB controller loses interrupts. It is only for the
 // install, because with it QEMU 11.2 crashes when it loads a saved state.
-const windowsInstall = "QEMU_SYSTEM_AARCH64=qemu-system-aarch64 -global qemu-xhci.msi=off -global qemu-xhci.msix=off"
+const windowsInstall = "-global qemu-xhci.msi=off -global qemu-xhci.msix=off"
+
+// The screen that Lima gives Windows has 800 by 600 pixels.
+const windowsScreen = "-device virtio-gpu-pci,xres=1920,yres=1080"
 
 // windowsSession sets PATH. Its argument does nothing in env.cmd, but Windows'
 // SSH server hides the console of a command that contains this name. Any other
@@ -56,9 +59,13 @@ var (
 func windowsCommand(args []string) (string, error) {
 	shell := strings.EqualFold(args[0], "cmd") // it does not read \" as a quote
 	words := make([]string, 0, len(args))
-	for _, a := range args {
+	for i, a := range args {
 		if strings.ContainsAny(a, "\r\n") {
 			return "", errors.New("a command on Windows cannot contain a line break, put it in a file")
+		}
+		if i == 0 && strings.Contains(a, " ") { // cmd finds the program before it reads a ^
+			words = append(words, `"`+a+`"`)
+			continue
 		}
 		if a == "" || strings.ContainsAny(a, " \t\"") {
 			if !shell {

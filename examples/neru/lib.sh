@@ -2,9 +2,15 @@
 start_neru() {
   niwa app "$m" neru launch
   for _ in $(seq 30); do niwa run "$m" neru status >/dev/null 2>&1 && return; sleep 0.2; done
-  echo "neru did not start"; niwa run "$m" head -c 600 /tmp/app.log; exit 1
+  echo "neru did not start"
+  if [ "$m" = windows ]; then niwa run "$m" cmd /c 'type C:\Users\lab\app.log'; else niwa run "$m" head -c 600 /tmp/app.log; fi
+  exit 1
 }
 open_form() {
+  if [ "$m" = windows ]; then
+    niwa app "$m" 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe' --no-first-run --start-maximized file:///C:/opt/neru/pages/form.html
+    return
+  fi
   niwa app "$m" env MOZ_ENABLE_WAYLAND=1 GNOME_ACCESSIBILITY=1 firefox --no-remote file:///opt/neru/pages/form.html
 }
 # Prints the hints once three readings in a row agree. Browsers keep adding

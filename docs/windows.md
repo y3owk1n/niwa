@@ -56,6 +56,6 @@ machines = ["fedora", "windows"]
 - **A second app gets its own log.** When an earlier app still writes to
   `C:\Users\lab\app.log`, the next one writes to `app-NUMBER.log` in the same
   folder.
-- **The screen is 800 by 600 pixels.**
+- **The screen is 1920 by 1080 pixels, at 100% scale.**
 - **Windows Update is off**, because its downloads would start again after every
   reset.
