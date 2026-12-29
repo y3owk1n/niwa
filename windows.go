@@ -204,6 +204,23 @@ func (m machine) windowsMonitors(count string) error {
 	return fmt.Errorf("%s did not change to %s monitors", m, count)
 }
 
+// openEdgeOnce uses up the welcome tab that covers the first page. Edge has no
+// policy against it. The window is closed with a key, because Edge opens the old
+// tabs again after a kill.
+func (m machine) openEdgeOnce() error {
+	if err := m.app([]string{`C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`, "--no-first-run", "about:blank"}); err != nil {
+		return err
+	}
+	time.Sleep(15 * time.Second)
+	if err := m.key("alt+f4"); err != nil {
+		return err
+	}
+	time.Sleep(3 * time.Second)
+	// What stays in the background would open the next window without focus.
+	_ = m.ssh("taskkill /f /im msedge.exe", nil, io.Discard, io.Discard)
+	return nil
+}
+
 // windowsClick clicks on the second monitor. The tablet cannot reach it, so this
 // is not a hardware event.
 func (m machine) windowsClick(x, y int) error {

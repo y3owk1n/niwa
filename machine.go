@@ -244,7 +244,7 @@ func (m machine) create() error {
 		}
 		time.Sleep(settle)
 		if m.windows() {
-			if err := m.monitors("1"); err != nil {
+			if err := errors.Join(m.monitors("1"), m.openEdgeOnce()); err != nil {
 				return err
 			}
 		}
