@@ -178,6 +178,7 @@ func (t *tool) prepare(m machine) (tag string, err error) {
 	if err != nil || slices.Contains(tags, tag) {
 		return tag, err
 	}
+	fmt.Fprintf(os.Stderr, "%s: running %s\n", m, t.Prepare)
 	if err := t.fresh(m, "base"); err != nil {
 		return "", err
 	}
@@ -330,6 +331,11 @@ func check(args []string, times int) error {
 				start := time.Now()
 				if tag == "" && broken == nil {
 					tag, broken = t.prepare(m)
+				}
+				if broken == nil {
+					mu.Lock()
+					fmt.Fprintf(os.Stderr, "RUN   %-16s %s\n", name, c)
+					mu.Unlock()
 				}
 				err, out := broken, ""
 				if err == nil {
