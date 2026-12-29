@@ -143,8 +143,7 @@ func (t *tool) push(m machine) error {
 	if len(t.Files) == 0 {
 		return nil
 	}
-	pack := []string{"--no-xattrs", "-cf", "-"}
-	var names []string
+	var pack, names []string
 	for _, f := range t.Files {
 		path := os.ExpandEnv(f)
 		if !filepath.IsAbs(path) {
@@ -168,7 +167,15 @@ func (t *tool) push(m machine) error {
 		}
 		script += `) 2>nul & tar -xf - -C "` + dir + `"`
 	}
-	tar := exec.Command("tar", pack...)
+	if err := m.unpack(pack, script); err != nil {
+		return fmt.Errorf("copy %s to %s: %w", strings.Join(t.Files, ", "), m, err)
+	}
+	return nil
+}
+
+// unpack packs files with tar, and gives them to a script on the machine.
+func (m machine) unpack(files []string, script string) error {
+	tar := exec.Command("tar", append([]string{"--no-xattrs", "-cf", "-"}, files...)...)
 	tar.Env = append(os.Environ(), "COPYFILE_DISABLE=1")
 	tar.Stderr = os.Stderr
 	out, err := tar.StdoutPipe()
@@ -179,10 +186,7 @@ func (t *tool) push(m machine) error {
 		return err
 	}
 	err = m.ssh(script, out, os.Stderr, os.Stderr)
-	if err := errors.Join(err, tar.Wait()); err != nil {
-		return fmt.Errorf("copy %s to %s: %w", strings.Join(t.Files, ", "), m, err)
-	}
-	return nil
+	return errors.Join(err, tar.Wait())
 }
 
 // script runs one of the tool's executables on this computer, with the

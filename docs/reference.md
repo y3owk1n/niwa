@@ -75,6 +75,7 @@ A machine script starts with comments that niwa reads. The Windows script uses o
 | --- | --- |
 | `# image:` | A Lima image, such as `fedora-44`, or the URL of a disk image. The [Lima templates](https://github.com/lima-vm/lima/tree/v2.3.2/templates/_images) list the names. |
 | `# parts:` | Scripts from the `parts` folder to run first, separated by spaces. |
+| `# cache:` | In a part, the folder where the package manager keeps its downloads. After the part, niwa fills it with the packages from earlier builds of the same image. |
 | `# desktop: yes` | Wait up to 90 seconds for the desktop before saving the machine. |
 
 ## Environment variables
@@ -96,5 +97,6 @@ script.
 | --- | --- |
 | `~/.niwa/lima` | The machines and their saved states |
 | `~/.niwa/locks` | One lock file for each machine |
+| `~/.niwa/cache/IMAGE` | The packages that builds downloaded, for the next build of the same image. niwa deletes each one after 30 days, and you can delete all of them. |
 | `~/.niwa/failed/NAME/MACHINE/CHECK` | A screenshot of each monitor and the output of the last `niwa app`, from the last time that this check failed |
 | `~/Library/Caches/lima` | The images that Lima downloaded |
