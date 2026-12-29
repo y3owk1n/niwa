@@ -24,4 +24,12 @@ hl.config({
 })
 hl.on("hyprland.start", function() hl.exec_cmd("niwa-session") end)
 X
+mkdir -p /var/lib/systemd/linger && touch /var/lib/systemd/linger/lab # start the user's bus at boot
+cat > /etc/niwa/start <<'X'
+#!/bin/sh
+# Without these the desktop portal cannot start, and an app that asks it waits
+# for a timeout.
+dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP HYPRLAND_INSTANCE_SIGNATURE
+X
+chmod 755 /etc/niwa/start
 chown -R lab:lab /home/lab
