@@ -1,0 +1,90 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"syscall"
+)
+
+// clean deletes what the machines do not need to run. They and their saved states
+// stay as they are.
+func clean() error {
+	// A build reads some of these files.
+	locks, err := os.ReadDir(filepath.Join(home(), "locks"))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	for _, l := range locks {
+		unlock, err := machine(l.Name()).tryLock()
+		if errors.Is(err, errBusy) {
+			return fmt.Errorf("another niwa uses %s, clean up when it is done", l.Name())
+		}
+		if err != nil {
+			return err
+		}
+		defer unlock()
+	}
+	free := func(what string, drop func(string) error, paths ...string) error {
+		var size int64
+		for _, p := range paths {
+			size += diskUse(p)
+			if err := drop(p); err != nil {
+				return err
+			}
+			size -= diskUse(p)
+		}
+		fmt.Printf("%6.1f GB  %s\n", float64(size)/1e9, what)
+		return nil
+	}
+	downloads, err := os.UserCacheDir()
+	if err != nil {
+		return err
+	}
+	// Lima copies the Windows installer and its drivers. After the install, which
+	// this file ends, it only reads the label at the start of the disc.
+	var installers []string
+	done, err := filepath.Glob(filepath.Join(home(), "lima", "*", "win-done-installation"))
+	if err != nil {
+		return err
+	}
+	for _, d := range done {
+		installers = append(installers, filepath.Join(filepath.Dir(d), "iso"), filepath.Join(filepath.Dir(d), "virtio-win"))
+	}
+	return errors.Join(
+		free("packages that builds downloaded", os.RemoveAll, filepath.Join(home(), "cache")),
+		free("images that Lima downloaded", os.RemoveAll, filepath.Join(downloads, "lima", "download")),
+		free("copies of the Windows installer", shorten, installers...),
+		free("evidence of failed checks", os.RemoveAll, filepath.Join(home(), "failed")),
+	)
+}
+
+// shorten keeps the first MB of a file.
+func shorten(path string) error {
+	i, err := os.Stat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil || i.Size() <= 1<<20 {
+		return err
+	}
+	return os.Truncate(path, 1<<20)
+}
+
+// diskUse adds up the space that a file or a folder takes.
+func diskUse(path string) (bytes int64) {
+	_ = filepath.WalkDir(path, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil // nothing there, or a file that just went away
+		}
+		if i, err := d.Info(); err == nil {
+			if s, ok := i.Sys().(*syscall.Stat_t); ok {
+				bytes += s.Blocks * 512
+			}
+		}
+		return nil
+	})
+	return bytes
+}

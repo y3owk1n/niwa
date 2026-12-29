@@ -648,22 +648,9 @@ func listMachines() error {
 		if note != "" {
 			note = "  " + note + ", run: niwa create --again " + string(m)
 		}
-		fmt.Printf("%-16s %-8s %5.1f GB%s\n", m, state[m], float64(m.diskUse())/1e9, note)
+		fmt.Printf("%-16s %-8s %5.1f GB%s\n", m, state[m], float64(diskUse(m.dir()))/1e9, note)
 	}
 	return nil
-}
-
-// diskUse is the number of bytes that the machine and its saved states take.
-func (m machine) diskUse() (bytes int64) {
-	files, _ := os.ReadDir(m.dir())
-	for _, f := range files {
-		if i, err := f.Info(); err == nil {
-			if s, ok := i.Sys().(*syscall.Stat_t); ok {
-				bytes += s.Blocks * 512
-			}
-		}
-	}
-	return bytes
 }
 
 // downAll stops every machine that runs, except those that a niwa works on.
