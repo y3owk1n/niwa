@@ -4,11 +4,11 @@ niwa runs your tool on disposable Linux and Windows desktops from a Mac, and
 checks that the tool works there. Each desktop is a
 [Lima](https://lima-vm.io) virtual machine, which niwa calls a machine. niwa
 builds a machine once and saves it while it runs. Before each check, niwa resets
-the machine to that saved state. A reset takes about two seconds.
+the machine to that saved state. A reset takes about a second.
 
 Your checks are scripts in any language. They can type, click, take screenshots,
-find a colour on the screen, and plug in a second monitor. A tool can also bring
-machines of its own.
+find a colour on the screen, and plug in a second monitor. When one fails, niwa
+keeps a screenshot. A tool can also bring machines of its own.
 
 ## Requirements
 
@@ -26,6 +26,9 @@ oku add github:y3owk1n/niwa#niwa-main
 
 [oku](https://github.com/y3owk1n/oku) builds the newest commit and installs Lima
 and QEMU for niwa only. They do not appear on your `PATH`.
+
+To complete commands and machine names with Tab, run `niwa completion fish`, `zsh`, or
+`bash`, and load what it prints. `niwa completion fish --help` says how.
 
 To build niwa yourself, run `oku sync && oku allow` in this repo, and then
 `go build -o bin/niwa .`. Without oku, install Go 1.27, Lima, and QEMU first.
@@ -72,7 +75,7 @@ monitors. `niwa machines` lists the machines.
 
 - [`examples/hello`](examples/hello) tests a small command line tool.
 - [`examples/window`](examples/window) clicks a button in a browser, with one monitor
-  and with two.
+  and with two, and drags and scrolls.
 - [`examples/oku`](examples/oku) tests a package manager. Set `OKU_SRC` to a clone
   of [oku](https://github.com/y3owk1n/oku).
 - [`examples/neru`](examples/neru) tests a desktop app with keys and clicks. It

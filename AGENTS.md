@@ -21,8 +21,8 @@ belongs in the repo of that tool, or in its folder in `examples`.
 | What differs on Windows | `docs/windows.md` |
 | Why macOS does not work yet | `docs/macos.md` |
 
-A change to a command updates `usage.txt`, and `docs/reference.md` when it names
-that command, in the same commit.
+The commands are in `main.go`, and the help comes from there. A change to a command
+updates `docs/reference.md`, when it names that command, in the same commit.
 
 ## Try a change
 
@@ -30,8 +30,7 @@ that command, in the same commit.
 work on this repo, and `niwa-main.toml` lists them for users. Change both
 together.
 
-`usage.txt` and `machines/` are compiled into the binary, so build after you edit
-one.
+`machines/` is compiled into the binary, so build after you edit it.
 
 `~/.niwa` holds the user's machines, which take minutes to build. Test `create`
 and `delete` in a separate home:
@@ -59,6 +58,11 @@ check on a stopped machine includes its boot, so measure speed on a running one.
   which KDE can ignore, and then waits for minutes.
 - **Rebuild the machines after a QEMU update.** A saved machine loads only in the
   QEMU build that saved it.
+- **Load a stopped machine with `-loadvm`.** A desktop then starts in 5 seconds, not
+  30. Lima waits for its boot id in `/run/lima-boot-done`, and a saved state has an old
+  one, so `markBooted` writes the new one.
+- **Read the screen as PPM.** QEMU writes PNG several times slower, and the machine
+  stands still meanwhile.
 - **Set the clock after a reset.** The clock restarts at the time of the save.
 - **Retry the first click after a login.** The desktop can lose it.
 - **Wait before you touch GNOME's overview.** If you close it during the

@@ -3,17 +3,18 @@ package main
 import (
 	"bytes"
 	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"image"
-	"image/png"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // shot saves what a monitor shows. QEMU writes the file.
@@ -25,6 +26,10 @@ func (m machine) shot(monitor int, file string) error {
 	if err != nil {
 		return err
 	}
+	return m.dump(monitor, path, "png")
+}
+
+func (m machine) dump(monitor int, path, format string) error {
 	q, err := m.qmp()
 	if err != nil {
 		return err
@@ -34,50 +39,76 @@ func (m machine) shot(monitor int, file string) error {
 	if m.windows() {
 		card, head = fmt.Sprintf("gpu%d", monitor-1), 0
 	}
-	return q.do("screendump", map[string]any{"filename": path, "format": "png", "device": card, "head": head})
+	return q.do("screendump", map[string]any{"filename": path, "format": format, "device": card, "head": head})
 }
 
-func (m machine) picture(monitor int) (image.Image, error) {
+// A picture holds three bytes for each pixel, row by row.
+type picture struct {
+	w, h int
+	rgb  []byte
+}
+
+// picture reads the screen as PPM, which QEMU writes several times faster than
+// PNG. The machine stands still while QEMU writes.
+func (m machine) picture(monitor int) (p picture, err error) {
 	dir, err := os.MkdirTemp("", "niwa")
 	if err != nil {
-		return nil, err
+		return p, err
 	}
 	defer os.RemoveAll(dir)
-	file := filepath.Join(dir, "shot.png")
-	if err := m.shot(monitor, file); err != nil {
-		return nil, err
+	file := filepath.Join(dir, "shot.ppm")
+	if err := m.dump(monitor, file, "ppm"); err != nil {
+		return p, err
 	}
-	f, err := os.Open(file)
+	b, err := os.ReadFile(file)
 	if err != nil {
-		return nil, err
+		return p, err
 	}
-	defer f.Close()
-	return png.Decode(f)
+	if _, err := fmt.Fscanf(bytes.NewReader(b), "P6\n%d %d", &p.w, &p.h); err != nil {
+		return p, fmt.Errorf("read the screenshot from QEMU: %w", err)
+	}
+	header := fmt.Sprintf("P6\n%d %d\n255\n", p.w, p.h)
+	if !bytes.HasPrefix(b, []byte(header)) || len(b) != len(header)+p.w*p.h*3 {
+		return p, errors.New("QEMU wrote a screenshot that niwa cannot read")
+	}
+	p.rgb = b[len(header):]
+	return p, nil
 }
 
-// find prints where a colour is on a monitor, as X Y WIDTH HEIGHT in pixels.
-func (m machine) find(monitor int, colour string) error {
-	want, err := strconv.ParseUint(colour, 16, 24)
-	if err != nil || len(colour) != 6 {
+// find prints where a colour is on a monitor, as X Y WIDTH HEIGHT in pixels. It
+// tries again until the limit. With a limit, the colour must also stand still,
+// because a new window can move.
+func (m machine) find(monitor int, colour string, limit time.Duration) error {
+	want, err := hex.DecodeString(colour)
+	if err != nil || len(want) != 3 {
 		return fmt.Errorf("%s is not a colour such as ff00ff", colour)
 	}
-	p, err := m.picture(monitor)
-	if err != nil {
-		return err
+	var last image.Rectangle
+	for end := time.Now().Add(limit); ; time.Sleep(200 * time.Millisecond) {
+		p, err := m.picture(monitor)
+		if err != nil {
+			return err
+		}
+		at := p.locate(want)
+		if !at.Empty() && (limit == 0 || at == last) {
+			fmt.Println(at.Min.X, at.Min.Y, at.Dx(), at.Dy())
+			return nil
+		}
+		if last = at; !time.Now().Before(end) {
+			break
+		}
 	}
-	at := locate(p, uint32(want))
-	if at.Empty() {
-		return fmt.Errorf("monitor %d of %s shows nothing in the colour %s", monitor, m, colour)
+	if !last.Empty() {
+		return fmt.Errorf("the colour %s on monitor %d of %s keeps moving", colour, monitor, m)
 	}
-	fmt.Println(at.Min.X, at.Min.Y, at.Dx(), at.Dy())
-	return nil
+	return fmt.Errorf("monitor %d of %s shows nothing in the colour %s", monitor, m, colour)
 }
 
 // locate returns the smallest box around every pixel of the colour.
-func locate(p image.Image, want uint32) (found image.Rectangle) {
-	for y := p.Bounds().Min.Y; y < p.Bounds().Max.Y; y++ {
-		for x := p.Bounds().Min.X; x < p.Bounds().Max.X; x++ {
-			if r, g, b, _ := p.At(x, y).RGBA(); r>>8<<16|g>>8<<8|b>>8 == want {
+func (p picture) locate(want []byte) (found image.Rectangle) {
+	for y := range p.h {
+		for x := range p.w {
+			if i := (y*p.w + x) * 3; p.rgb[i] == want[0] && p.rgb[i+1] == want[1] && p.rgb[i+2] == want[2] {
 				found = found.Union(image.Rect(x, y, x+1, y+1))
 			}
 		}
@@ -119,7 +150,7 @@ func (m machine) listMonitors() error {
 		if err != nil {
 			return err
 		}
-		fmt.Printf("%g %g %g %g %.4g\n", b.X, b.Y, b.W, b.H, float64(p.Bounds().Dx())/b.W)
+		fmt.Printf("%g %g %g %g %.4g\n", b.X, b.Y, b.W, b.H, float64(p.w)/b.W)
 	}
 	return nil
 }

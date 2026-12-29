@@ -61,12 +61,16 @@ commands in a check:
 - `niwa app "$1" hello` starts the app and leaves it open.
 - `niwa type "$1" "some text"` types on the machine's keyboard.
 - `niwa key "$1" super+q` presses keys together.
-- `niwa click "$1" 640 400` clicks at a pixel of the screenshot.
+- `niwa click "$1" 640 400` clicks at a pixel of the screenshot. Add `right`,
+  `middle`, or `double` for another click.
+- `niwa move "$1" 640 400` moves the pointer there, `niwa scroll "$1" down 3` turns
+  the wheel, and `niwa drag "$1" 640 400 900 400` drags.
 - `niwa shot "$1" build/hello.png` saves a screenshot.
 - `niwa find "$1" ff00ff` prints where a colour is on the screen. Give a button an
   unusual colour to find out where it is.
 
-An app needs time to open. Repeat a query until it succeeds, as `start_neru`
+An app needs time to open. `niwa find "$1" ff00ff --wait 10` waits until the colour is
+there and stands still. Repeat any other query until it succeeds, as `start_neru`
 does in [the Neru example](../examples/neru/lib.sh).
 
 [`examples/window`](../examples/window) clicks a button in a browser this way.
@@ -94,8 +98,8 @@ Every machine starts with one monitor, and each check starts with one again.
 	niwa screen "$1" 1280x800 1.25 --monitor 2
 	```
 
-3. Add `--monitor 2` to `click`, `shot`, or `find`. The pixels start at the top left
-   corner of that monitor.
+3. Add `--monitor 2` to `click`, `move`, `drag`, `shot`, or `find`. The pixels start
+   at the top left corner of that monitor.
 
 	```sh
 	niwa click "$1" 640 400 --monitor 2
@@ -142,6 +146,9 @@ niwa run "$1" sh -c 'pkill -x hello; while pgrep -x hello >/dev/null; do sleep 0
 ```
 
 ## Find out why a check fails
+
+When a check fails, niwa prints the paths of a screenshot of each monitor and of the
+output of the last `niwa app`. To look closer:
 
 1. Run that check on one machine.
 

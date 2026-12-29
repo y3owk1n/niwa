@@ -1,13 +1,14 @@
 # Reference
 
-`niwa help` lists the commands. This page covers what the commands read, write,
-and assume.
+`niwa help` lists the commands, and `niwa help COMMAND` explains one. This page
+covers what the commands read, write, and assume.
 
 ## Commands
 
 | Command | Detail |
 | --- | --- |
-| `niwa check` | Runs up to three machines at the same time, and the checks on one machine in alphabetical order. An argument that is not the name of a check is the name of a machine. Builds a missing machine. Exits with 1 when a check fails. |
+| `niwa check` | Runs up to three machines at the same time, and the checks on one machine in alphabetical order. An argument that is not the name of a check is the name of a machine. Builds a missing machine. Exits with 1 when a check fails, and saves what it left in `~/.niwa/failed`. With more than three machines, turns off each one that it started. |
+| `niwa create` | Builds a machine again when its last build did not finish. |
 | `niwa start` | Starts from the saved state. It does nothing to a machine that already runs, and it needs no `niwa.toml`. |
 | `niwa up` | Builds a missing machine, as `niwa check` does. |
 | `niwa push` | Copies `files` again. It does not run `build`. |
@@ -16,11 +17,17 @@ and assume.
 | `niwa app` | Writes the output of the program to `/tmp/app.log` on the machine, or to `C:\Users\lab\app.log` on Windows. |
 | `niwa type` | Types the characters of a US keyboard. |
 | `niwa key` | Takes `escape`, `enter`, `space`, `tab`, `shift`, `ctrl`, `alt`, `super`, letters, digits, and the other [QEMU key names](https://www.qemu.org/docs/master/interop/qemu-qmp-ref.html). |
+| `niwa click` | Clicks with the left button, unless `right`, `middle`, or `double` follows the pixel. |
+| `niwa drag` | Holds the left button, and moves in ten steps. |
+| `niwa scroll` | Turns the wheel by one step when you name no number. |
 | `niwa shot` | Saves to `MACHINE.png` when you name no file. The name must end in `.png`. |
-| `niwa find` | Prints the smallest box around every pixel that has exactly this colour. Fails when there is none. |
+| `niwa find` | Prints the smallest box around every pixel that has exactly this colour. Fails when there is none. With `--wait 10`, tries for 10 seconds until the box is there and stands still. |
 | `niwa view` | Opens the first monitor in the Screen Sharing app of the Mac. |
 | `niwa monitors` | Without a number, prints `X Y WIDTH HEIGHT SCALE` of each monitor. The first four are in the units of the desktop. The scale is the number of screenshot pixels in one unit. |
 | `niwa screen` | Sets a scale of 1 when you name none. Does not work on Windows. |
+
+`click`, `move`, `drag`, `shot`, `find`, and `screen` use the first monitor, unless
+you add `--monitor 2`.
 
 `create`, `start`, `up`, `down`, `delete`, and `check` wait while another niwa
 process uses the same machine.
@@ -37,6 +44,7 @@ key is an error.
 | `files` | Files and folders to copy to `/opt/NAME` on the machine, or to `C:\opt\NAME` on Windows. Environment variables are expanded. |
 | `prepare` | An executable that runs once on each machine. niwa saves the result. |
 | `checks` | A folder. Each executable in it is a check. |
+| `timeout` | The seconds that `prepare` or one check can take before niwa stops it. The default is 600. |
 | `recipes` | A folder with [machines of your own](add-a-machine.md). |
 | `machines` | The machines that `niwa check` uses when you name none. |
 
@@ -84,4 +92,5 @@ script.
 | --- | --- |
 | `~/.niwa/lima` | The machines and their saved states |
 | `~/.niwa/locks` | One lock file for each machine |
+| `~/.niwa/failed/NAME/MACHINE/CHECK` | A screenshot of each monitor and the output of the last `niwa app`, from the last time that this check failed |
 | `~/Library/Caches/lima` | The images that Lima downloaded |
