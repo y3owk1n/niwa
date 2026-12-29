@@ -8,7 +8,7 @@ covers what the commands read, write, and assume.
 | Command | Detail |
 | --- | --- |
 | `niwa check` | Runs up to three machines at the same time, in at most half of the memory of the Mac, and the checks on one machine in alphabetical order. An argument that is not the name of a check is the name of a machine. Builds a missing machine. Exits with 1 when a check fails, and saves what it left in `~/.niwa/failed`. When not all machines can run at the same time, turns off each one that it started. `--times 5` runs each check five times, to find one that fails sometimes. |
-| `niwa create` | Builds a machine again when its last build did not finish, or when you add `--again`. Turns each one off when you name several. |
+| `niwa create` | Builds a machine again when its last build did not finish, or when you add `--again`. Keeps the old machine until the new one is ready, so both need space for a while, and brings it back when the build fails. Turns each one off when you name several. |
 | `niwa list` | Prints the name, the state, and the space that `niwa delete` would free. Says when a machine should be built again, because its script or QEMU changed. |
 | `niwa start` | Starts from the saved state. It does nothing to a machine that already runs, and it needs no `niwa.toml`. |
 | `niwa init` | Writes `niwa.toml` and `checks/works` in the current folder. When one of them exists, writes nothing and fails. |
@@ -96,6 +96,7 @@ script.
 | Path | Content |
 | --- | --- |
 | `~/.niwa/lima` | The machines and their saved states |
+| `~/.niwa/replaced` | A machine that `niwa create --again` is about to replace |
 | `~/.niwa/locks` | One lock file for each machine |
 | `~/.niwa/cache/IMAGE` | The packages that builds downloaded, for the next build of the same image. niwa deletes each one after 30 days, and you can delete all of them. |
 | `~/.niwa/failed/NAME/MACHINE/CHECK` | A screenshot of each monitor and the output of the last `niwa app`, from the last time that this check failed |
