@@ -77,7 +77,8 @@ These parts do most of that work:
 If the desktop needs a command at each login, write it to `/etc/niwa/start` and
 make that file executable. `niwa-session` runs it.
 
-If `niwa create` says that the desktop never came up, run `niwa shot` with the
+If `niwa create` says that the desktop never came up, run `niwa delete` and `niwa create`
+instead of `--again`, which brings the old machine back. Then run `niwa shot` with the
 name of the machine to see the screen.
 
 ## Add a machine to niwa
