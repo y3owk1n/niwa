@@ -87,7 +87,7 @@ A machine script starts with comments that niwa reads. The Windows script uses o
 | --- | --- |
 | `NIWA_HOME` | The folder for the machines. The default is `~/.niwa`. |
 | `NIWA_WINDOWS_ISO` | The Windows installer that `niwa create windows` uses. |
-| `NIWA_DEBIAN_MIRROR` | The server for the Debian machines, such as `http://mirror.sg.gs/debian`. |
+| `NIWA_DEBIAN_MIRROR` | The server for the Debian machines, such as `http://mirror.sg.gs/debian`. Security updates come from the same address with `-security` at the end, or from Debian when that has none. |
 | `NIWA_UBUNTU_MIRROR` | The server for the Ubuntu machines, such as `http://mirror.sg.gs/ubuntu-ports`. |
 | `NIWA_OPENSUSE_MIRROR` | The server for the openSUSE machines, such as `http://downloadcontent.opensuse.org`. |
 

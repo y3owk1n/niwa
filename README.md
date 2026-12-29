@@ -10,6 +10,10 @@ Your checks are scripts in any language. They can type, click, take screenshots,
 find a colour on the screen, and plug in a second monitor. When one fails, niwa
 keeps a screenshot. A tool can also bring machines of its own.
 
+![One check runs on Windows 11, GNOME, and KDE Plasma at the same time. It clicks, scrolls, and drags a box, and passes on all three.](docs/demo.gif)
+
+This is the `mouse` check of [`examples/window`](examples/window), at its real speed.
+
 ## Requirements
 
 - A Mac with Apple silicon
