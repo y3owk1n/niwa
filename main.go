@@ -121,6 +121,7 @@ func commands() *cobra.Command {
 		&cobra.Command{Use: "list", Short: "List what is built, and what is running", Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error { return listMachines() }},
 		down,
 		locked("delete MACHINE...", "Delete machines", machine.delete),
+		&cobra.Command{Use: "clean", Short: "Free disk space, and keep every machine", Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error { return clean() }},
 	)
 	group("Your tool",
 		checks,
