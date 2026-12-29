@@ -12,7 +12,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf16"
@@ -203,26 +202,26 @@ func (m machine) powershell(script string, out io.Writer) error {
 	return nil
 }
 
-const windowsLayout = `Add-Type -AssemblyName System.Windows.Forms
-[System.Windows.Forms.Screen]::AllScreens | Sort-Object Primary -Descending | ForEach-Object { $b = $_.Bounds; "$($b.X) $($b.Y) $($b.Width) $($b.Height)" }`
+// windowsForms loads faster this way than with Add-Type.
+const windowsForms = `[void][Reflection.Assembly]::LoadWithPartialName("System.Windows.Forms")
+`
+
+const windowsLayout = windowsForms + `[System.Windows.Forms.Screen]::AllScreens | Sort-Object Primary -Descending | ForEach-Object { $b = $_.Bounds; "$($b.X) $($b.Y) $($b.Width) $($b.Height)" }`
 
 // windowsMonitors turns the second monitor on or off, and waits for Windows to
-// do it.
+// do it. One script does both, because PowerShell takes a second to start.
 func (m machine) windowsMonitors(count string) error {
 	mode := "/internal"
 	if count == "2" {
 		mode = "/extend"
 	}
-	if err := m.powershell("DisplaySwitch.exe "+mode, io.Discard); err != nil {
-		return err
-	}
-	for range 20 {
-		if strconv.Itoa(len(m.layout())) == count {
-			return nil
-		}
-		time.Sleep(300 * time.Millisecond)
-	}
-	return fmt.Errorf("%s did not change to %s monitors", m, count)
+	return m.powershell(windowsForms+"DisplaySwitch.exe "+mode+`
+foreach ($i in 1..100) {
+  if ([System.Windows.Forms.SystemInformation]::MonitorCount -eq `+count+`) { exit 0 }
+  Start-Sleep -Milliseconds 100
+}
+[Console]::Error.WriteLine("the number of monitors did not change to `+count+`")
+exit 1`, io.Discard)
 }
 
 // openEdgeOnce uses up the welcome tab that covers the first page. Edge has no
