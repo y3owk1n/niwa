@@ -154,6 +154,14 @@ func readRecipe(name string) ([]byte, error) {
 	return own, ownErr
 }
 
+// header reads a comment such as "# image: fedora-44".
+func header(script, name string) string {
+	if f := regexp.MustCompile(`(?m)^# ` + name + `: (.*)$`).FindStringSubmatch(script); f != nil {
+		return f[1]
+	}
+	return ""
+}
+
 func (m machine) recipe() (r recipe, err error) {
 	file := string(m) + ".sh"
 	if m.windows() {
@@ -167,13 +175,7 @@ func (m machine) recipe() (r recipe, err error) {
 		return r, err
 	}
 	r.script = string(b)
-	header := func(name string) string {
-		if f := regexp.MustCompile(`(?m)^# ` + name + `: (.*)$`).FindStringSubmatch(r.script); f != nil {
-			return f[1]
-		}
-		return ""
-	}
-	r.image, r.parts, r.desktop = header("image"), strings.Fields(header("parts")), header("desktop") == "yes"
+	r.image, r.parts, r.desktop = header(r.script, "image"), strings.Fields(header(r.script, "parts")), header(r.script, "desktop") == "yes"
 	return r, nil
 }
 
@@ -245,6 +247,17 @@ func (m machine) create(again bool) error {
 	if err := m.limaQEMU(options, "start", "--timeout", limit, "--name", string(m), f.Name()); err != nil {
 		return err
 	}
+	var packages *cache
+	keep := func() {
+		if packages == nil {
+			return
+		}
+		if err := packages.keep(); err != nil { // the machine is fine without
+			fmt.Fprintf(os.Stderr, "%s: could not keep its packages for the next build: %v\n", m, err)
+		}
+		packages = nil
+	}
+	defer keep() // also when a script fails, because it will run again
 	for _, p := range append(slices.Clone(r.parts), "") {
 		name, script := string(m), r.script
 		if p != "" {
@@ -259,7 +272,15 @@ func (m machine) create(again bool) error {
 		if err := m.ssh(root, strings.NewReader(script), &log, &log); err != nil {
 			return fmt.Errorf("%s failed in %s: %w\n%s", m, name, err, tail(log.Bytes(), 20))
 		}
+		if folder := header(script, "cache"); folder != "" {
+			c := m.cache(r.image, folder)
+			if err := c.fill(); err != nil {
+				return err
+			}
+			packages = &c
+		}
 	}
+	keep()
 	if err := m.lima("stop", string(m)); err != nil {
 		return err
 	}
