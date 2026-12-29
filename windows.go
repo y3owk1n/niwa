@@ -3,10 +3,12 @@ package main
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -36,6 +38,58 @@ video: {display: vnc}
 // disc, because QEMU's USB controller loses interrupts. It is only for the
 // install, because with it QEMU 11.2 crashes when it loads a saved state.
 const windowsInstall = windowsScreen + " -global qemu-xhci.msi=off -global qemu-xhci.msix=off"
+
+// watchInstaller restarts an installer that hangs before it writes to the disk.
+// Some do on a busy Mac, and I did not find out why. A good one writes after
+// about 15 seconds.
+func (m machine) watchInstaller() {
+	for range 10 {
+		for range 90 {
+			time.Sleep(time.Second)
+			if m.diskWritten() {
+				return
+			}
+		}
+		q, err := m.qmp()
+		if err != nil {
+			continue
+		}
+		fmt.Fprintf(os.Stderr, "%s: the installer hangs, starting it again\n", m)
+		_ = q.do("system_reset", nil)
+		for range 5 { // press any key to boot from CD
+			_ = q.press("enter")
+			time.Sleep(time.Second)
+		}
+		q.conn.Close()
+	}
+}
+
+func (m machine) diskWritten() bool {
+	q, err := m.qmp()
+	if err != nil {
+		return false
+	}
+	defer q.conn.Close()
+	b, err := q.ask("query-blockstats", nil)
+	if err != nil {
+		return false
+	}
+	var disks []struct {
+		Device string
+		Stats  struct {
+			Written int64 `json:"wr_bytes"`
+		}
+	}
+	if json.Unmarshal(b, &disks) != nil {
+		return false
+	}
+	for _, d := range disks {
+		if d.Device == "virtio0" && d.Stats.Written > 1<<20 {
+			return true
+		}
+	}
+	return false
+}
 
 // The screen that Lima gives Windows has 800 by 600 pixels.
 // Windows' driver uses one output of a card, so each monitor has its own card.

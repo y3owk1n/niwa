@@ -207,6 +207,9 @@ func (m machine) create() error {
 		return err
 	}
 	fmt.Fprintf(os.Stderr, "%s: starting %s\n", m, r.image)
+	if m.windows() {
+		go m.watchInstaller()
+	}
 	if err := m.limaQEMU(options, "start", "--timeout", limit, "--name", string(m), f.Name()); err != nil {
 		return err
 	}

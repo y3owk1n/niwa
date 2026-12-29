@@ -73,8 +73,6 @@ check on a stopped machine includes its boot, so measure speed on a running one.
   `/etc/niwa/screen` writes the config.
 - **Windows has one card for each monitor.** Its main monitor is the card in the
   highest PCI slot.
-- **Leave Lima's VNC settings alone on Windows.** With another display, the
-  installer never starts.
 - **Turn off the USB interrupts only for the Windows install.** With them on, the
   installer took an hour. With them off, QEMU 11.2 crashes when it loads a saved
   state.
