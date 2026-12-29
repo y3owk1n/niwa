@@ -59,6 +59,7 @@ machines = ["fedora", "windows"]
 - **The screen is 1920 by 1080 pixels, at 100% scale.** `niwa screen` cannot change
   it.
 - **A click on the second monitor comes from a program.** On the first one, and on
-  Linux, it comes from the machine's mouse. A tool can tell the two apart.
+  Linux, it comes from the machine's mouse. A tool can tell the two apart. `move`,
+  `drag`, and the other clicks do not work on the second monitor.
 - **Windows Update is off**, because its downloads would start again after every
   reset.

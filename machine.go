@@ -61,6 +61,16 @@ func (m machine) limaQEMU(options string, args ...string) error {
 	return nil
 }
 
+// built reports whether create got to its end. When it did not, there is no saved
+// state to start from.
+func (m machine) built() (bool, error) {
+	if !m.exists() {
+		return false, nil
+	}
+	tags, err := m.tags()
+	return slices.Contains(tags, "base"), err
+}
+
 func (m machine) running() bool {
 	out, _ := limactl("list", "--format", "{{.Status}}", string(m)).Output()
 	return strings.TrimSpace(string(out)) == "Running"
@@ -172,7 +182,9 @@ func (m machine) create() error {
 	if err != nil {
 		return err
 	}
-	if m.exists() {
+	if done, err := m.built(); err != nil {
+		return err
+	} else if done {
 		return fmt.Errorf("%s exists, remove it with: niwa delete %s", m, m)
 	}
 	image := "base: template:_images/" + r.image
@@ -196,6 +208,12 @@ func (m machine) create() error {
 		}
 		config, limit, options = fmt.Sprintf(windowsTemplate, r.image), "60m", windowsInstall
 		root = `powershell -NoProfile -ExecutionPolicy Bypass -Command "iex ([Console]::In.ReadToEnd())"`
+	}
+	if m.exists() {
+		fmt.Fprintf(os.Stderr, "%s: its last build did not finish, building it again\n", m)
+		if err := m.delete(); err != nil {
+			return err
+		}
 	}
 	f, err := os.CreateTemp("", "niwa-*.yaml")
 	if err != nil {
@@ -255,7 +273,9 @@ func (m machine) create() error {
 // begin makes sure that the machine is there and runs. A stopped one starts
 // from its saved state, and a running one stays as it is.
 func (m machine) begin() error {
-	if !m.exists() {
+	if done, err := m.built(); err != nil {
+		return err
+	} else if !done {
 		return m.create()
 	}
 	if m.running() {
@@ -263,6 +283,8 @@ func (m machine) begin() error {
 	}
 	return m.reset("base")
 }
+
+func (m machine) delete() error { return m.lima("delete", "--force", string(m)) }
 
 // save keeps the machine as it is now, and restarts QEMU. On a Mac, QEMU 11.2
 // leaves the firmware's flash chip writable after a save, and the machine then
@@ -298,20 +320,28 @@ func (m machine) lock() (unlock func(), err error) {
 }
 
 // tags names the saved states.
-func (m machine) tags() []string {
-	out, _ := limactl("snapshot", "list", string(m), "--quiet").Output()
-	return strings.Fields(string(out))
+func (m machine) tags() ([]string, error) {
+	out, err := limactl("snapshot", "list", string(m), "--quiet").Output()
+	if err != nil {
+		return nil, fmt.Errorf("list the saved states of %s: %w", m, err)
+	}
+	return strings.Fields(string(out)), nil
 }
 
 // reset puts the machine back to a saved state, and its clock to now.
 func (m machine) reset(tag string) error {
 	var err error
-	if m.windows() && !m.running() {
+	if m.running() {
+		err = m.lima("snapshot", "apply", string(m), "--tag", tag)
+	} else {
 		// The disk lost power when the machine stopped. Loading the state needs no
 		// boot from it, and is faster.
-		err = m.limaQEMU(windowsScreen+" -loadvm "+quote(tag), "start", "--timeout", "2m", string(m))
-	} else if err = m.start(); err == nil {
-		err = m.lima("snapshot", "apply", string(m), "--tag", tag)
+		started := make(chan struct{})
+		if !m.windows() {
+			go m.markBooted(started)
+		}
+		err = m.limaQEMU(m.screenOptions()+" -loadvm "+quote(tag), "start", "--timeout", "2m", string(m))
+		close(started)
 	}
 	if err != nil {
 		return fmt.Errorf("%w\na saved machine loads only in the QEMU that saved it. After a QEMU update, run: niwa delete %s && niwa create %s", err, m, m)
@@ -320,6 +350,27 @@ func (m machine) reset(tag string) error {
 		return m.waitFor(20*time.Second, time.Now().UTC().Format("date 01-02-2006 && time 15:04:05"))
 	}
 	return m.waitFor(20*time.Second, fmt.Sprintf("sudo date -s @%d", time.Now().Unix()))
+}
+
+var bootID = regexp.MustCompile(`instance-id: (iid-[0-9]+)`)
+
+// markBooted tells Lima that a loaded machine is up. Lima gives each start a new
+// id and waits until the machine's boot writes it to a file, but a saved state
+// has the id of an older start. It repeats, because Lima writes the id and the
+// SSH port at some point after the start.
+func (m machine) markBooted(started <-chan struct{}) {
+	for {
+		if b, err := os.ReadFile(filepath.Join(m.dir(), "cidata.iso")); err == nil {
+			if id := bootID.FindSubmatch(b); id != nil {
+				_ = m.ssh("echo "+string(id[1])+" | sudo tee /run/lima-boot-done", nil, io.Discard, io.Discard)
+			}
+		}
+		select {
+		case <-started:
+			return
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
 }
 
 func (m machine) waitFor(limit time.Duration, script string, opts ...string) error {
@@ -386,6 +437,17 @@ func (m machine) app(args []string) error {
 	return m.ssh(inSession([]string{"sh", "-c", `setsid "$@" > /tmp/app.log 2>&1 < /dev/null &`, "sh"}, args...), nil, os.Stdout, os.Stderr)
 }
 
+// appLog is the output of the last app, or nothing.
+func (m machine) appLog() []byte {
+	script := "cat /tmp/app.log"
+	if m.windows() {
+		script = `type C:\Users\lab\app.log`
+	}
+	var out bytes.Buffer
+	_ = m.ssh(script, nil, &out, io.Discard)
+	return out.Bytes()
+}
+
 func (m machine) shell() error {
 	opts, script := []string{"-t"}, session+"exec bash"
 	if m.windows() {
@@ -396,18 +458,28 @@ func (m machine) shell() error {
 	return c.Run()
 }
 
-func listRecipes() error {
+// recipeFiles lists the recipes of niwa, then those of the tool.
+func recipeFiles() ([]string, error) {
 	files, err := fs.Glob(recipes, "machines/*.*")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	dir, err := ownRecipes()
+	if err != nil || dir == "" {
+		return files, err
+	}
+	own, err := filepath.Glob(filepath.Join(dir, "*.sh"))
+	return append(files, own...), err
+}
+
+func recipeName(file string) string {
+	return strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))
+}
+
+func listRecipes() error {
+	files, err := recipeFiles()
 	if err != nil {
 		return err
-	}
-	if dir != "" {
-		own, _ := filepath.Glob(filepath.Join(dir, "*.sh"))
-		files = append(files, own...)
 	}
 	for _, f := range files {
 		b, err := readRecipe(filepath.Base(f))
@@ -415,7 +487,7 @@ func listRecipes() error {
 			return err
 		}
 		first, _, _ := strings.Cut(string(b), "\n")
-		fmt.Printf("%-16s %s\n", strings.TrimSuffix(filepath.Base(f), filepath.Ext(f)), strings.TrimPrefix(first, "# "))
+		fmt.Printf("%-16s %s\n", recipeName(f), strings.TrimPrefix(first, "# "))
 	}
 	return nil
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -22,6 +23,7 @@ type tool struct {
 	Files    []string // copied to /opt/NAME, which is on PATH
 	Prepare  string   // runs once per machine, and the result is saved
 	Checks   string   // folder of executables
+	Timeout  int      // seconds that a check or prepare can take
 	Machines []string // what check runs on when no machine is named
 	Recipes  string   // folder of the tool's own machines
 	dir      string
@@ -37,7 +39,7 @@ func loadTool() (*tool, error) {
 	for {
 		file := filepath.Join(dir, "niwa.toml")
 		if _, err := os.Stat(file); err == nil {
-			t := &tool{dir: dir}
+			t := &tool{dir: dir, Timeout: 600}
 			meta, err := toml.DecodeFile(file, t)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", file, err)
@@ -47,6 +49,9 @@ func loadTool() (*tool, error) {
 			}
 			if t.Name == "" || strings.ContainsAny(t.Name, "/ '") {
 				return nil, fmt.Errorf("%s: name is missing or has a space, slash or quote", file)
+			}
+			if t.Timeout <= 0 {
+				return nil, fmt.Errorf("%s: timeout is a number of seconds above 0", file)
 			}
 			return t, nil
 		}
@@ -58,12 +63,12 @@ func loadTool() (*tool, error) {
 }
 
 // command runs something of the tool's on this computer, with niwa on PATH.
-func (t *tool) command(name string, args ...string) (*exec.Cmd, error) {
+func (t *tool) command(ctx context.Context, name string, args ...string) (*exec.Cmd, error) {
 	self, err := os.Executable()
 	if err != nil {
 		return nil, err
 	}
-	c := exec.Command(name, args...)
+	c := exec.CommandContext(ctx, name, args...)
 	c.Dir = t.dir
 	c.Env = append(os.Environ(), "PATH="+filepath.Dir(self)+":"+os.Getenv("PATH"))
 	return c, nil
@@ -73,7 +78,7 @@ func (t *tool) build() error {
 	if t.Build == "" {
 		return nil
 	}
-	c, err := t.command("bash", "-euc", t.Build)
+	c, err := t.command(context.Background(), "bash", "-euc", t.Build)
 	if err != nil {
 		return err
 	}
@@ -118,50 +123,63 @@ func (t *tool) push(m machine) error {
 // script runs one of the tool's executables on this computer, with the
 // machine's name as its argument.
 func (t *tool) script(m machine, path string) (string, error) {
-	c, err := t.command(path, string(m))
+	limit := time.Duration(t.Timeout) * time.Second
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	defer cancel()
+	c, err := t.command(ctx, path, string(m))
 	if err != nil {
 		return "", err
 	}
+	c.WaitDelay = time.Second // what it started can keep the output open
 	out, err := c.CombinedOutput()
+	if ctx.Err() != nil {
+		err = fmt.Errorf("stopped after %s, see timeout in docs/reference.md", limit)
+	}
 	return strings.TrimSpace(string(out)), err
 }
 
-// ready resets a machine to the state the tool's checks start from. The first
-// time it prepares the machine and saves it. A changed prepare script counts
-// as a first time.
-func (t *tool) ready(m machine) error {
-	if !m.exists() {
+// prepare builds a missing machine, and names the saved state that the tool's
+// checks start from. The first time it runs the tool's prepare script and saves
+// the result. A changed script counts as a first time.
+func (t *tool) prepare(m machine) (tag string, err error) {
+	if done, err := m.built(); err != nil {
+		return "", err
+	} else if !done {
 		if err := m.create(); err != nil {
-			return err
+			return "", err
 		}
 	}
-	tag := "base"
-	if t.Prepare != "" {
-		path := filepath.Join(t.dir, t.Prepare)
-		b, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		tag = fmt.Sprintf("%s-%x", t.Name, sha256.Sum256(b))[:len(t.Name)+9]
-		if !slices.Contains(m.tags(), tag) {
-			if err := errors.Join(m.reset("base"), t.push(m)); err != nil {
-				return err
-			}
-			if out, err := t.script(m, path); err != nil {
-				return fmt.Errorf("prepare failed on %s: %w\n%s", m, err, out)
-			}
-			for _, old := range m.tags() { // each takes about 1 GB
-				if strings.HasPrefix(old, t.Name+"-") {
-					if err := m.lima("snapshot", "delete", string(m), "--tag", old); err != nil {
-						return err
-					}
-				}
-			}
-			if err := m.save(tag); err != nil {
-				return err
+	if t.Prepare == "" {
+		return "base", nil
+	}
+	path := filepath.Join(t.dir, t.Prepare)
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	tag = fmt.Sprintf("%s-%x", t.Name, sha256.Sum256(b))[:len(t.Name)+9]
+	tags, err := m.tags()
+	if err != nil || slices.Contains(tags, tag) {
+		return tag, err
+	}
+	if err := t.fresh(m, "base"); err != nil {
+		return "", err
+	}
+	if out, err := t.script(m, path); err != nil {
+		return "", fmt.Errorf("prepare failed on %s: %w\n%s", m, err, out)
+	}
+	for _, old := range tags { // each takes about 1 GB
+		if strings.HasPrefix(old, t.Name+"-") {
+			if err := m.lima("snapshot", "delete", string(m), "--tag", old); err != nil {
+				return "", err
 			}
 		}
 	}
+	return tag, m.save(tag)
+}
+
+// fresh resets a machine and copies the tool in.
+func (t *tool) fresh(m machine, tag string) error {
 	if err := m.reset(tag); err != nil {
 		return err
 	}
@@ -173,12 +191,23 @@ func up(m machine) error {
 	if err != nil {
 		return err
 	}
-	if err := errors.Join(t.build(), t.ready(m)); err != nil {
+	if err := t.build(); err != nil {
+		return err
+	}
+	tag, err := t.prepare(m)
+	if err != nil {
+		return err
+	}
+	if err := t.fresh(m, tag); err != nil {
 		return err
 	}
 	fmt.Println(m)
 	return nil
 }
+
+// atOnce is how many machines check uses at the same time. Each takes 4 GB of
+// memory, and Windows 8 GB.
+const atOnce = 3
 
 // check runs every check on every machine, or the named ones. Machines run at
 // the same time. Each check starts from a freshly reset machine.
@@ -208,30 +237,47 @@ func check(args []string) error {
 	if len(machines) == 0 {
 		return errors.New("name a machine, or list some under machines in niwa.toml")
 	}
+	if len(all) == 0 {
+		return fmt.Errorf("%s has no executable file, make each check one with: chmod +x", filepath.Join(t.dir, t.Checks))
+	}
+	for _, name := range machines {
+		if _, err := machine(name).recipe(); err != nil && !machine(name).exists() {
+			return fmt.Errorf("%w\nthe checks are: %s", err, strings.Join(all, ", "))
+		}
+	}
 	if err := t.build(); err != nil {
 		return err
 	}
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	failed := 0
-	slots := make(chan struct{}, 3) // each machine takes 4 GB of memory, and Windows 8 GB
+	slots := make(chan struct{}, atOnce)
 	for _, name := range machines {
 		wg.Go(func() {
 			slots <- struct{}{}
 			defer func() { <-slots }()
-			unlock, lockErr := machine(name).lock()
-			if lockErr == nil {
+			m, tag := machine(name), ""
+			unlock, broken := m.lock()
+			if broken == nil {
 				defer unlock()
+				// All of them left on would fill the memory.
+				if len(machines) > atOnce && !m.running() {
+					defer func() { _ = m.discard() }()
+				}
 			}
 			for _, c := range names {
 				start := time.Now()
-				err := lockErr
-				if err == nil {
-					err = t.ready(machine(name))
+				if tag == "" && broken == nil {
+					tag, broken = t.prepare(m)
 				}
-				var out string
+				err, out := broken, ""
 				if err == nil {
-					out, err = t.script(machine(name), filepath.Join(t.dir, t.Checks, c))
+					err = t.fresh(m, tag)
+				}
+				if err == nil {
+					if out, err = t.script(m, filepath.Join(t.dir, t.Checks, c)); err != nil {
+						out += t.evidence(m, c)
+					}
 				}
 				mu.Lock()
 				verdict := "PASS"
@@ -253,6 +299,28 @@ func check(args []string) error {
 		return fmt.Errorf("%d failed", failed)
 	}
 	return nil
+}
+
+// evidence saves what a failed check left on the machine, because the next check
+// resets it. It returns the lines that name the files.
+func (t *tool) evidence(m machine, check string) (lines string) {
+	dir := filepath.Join(home(), "failed", t.Name, string(m), check)
+	if err := errors.Join(os.RemoveAll(dir), os.MkdirAll(dir, 0o755)); err != nil {
+		return "\n" + err.Error()
+	}
+	for i := range m.layout() {
+		file := filepath.Join(dir, fmt.Sprintf("monitor-%d.png", i+1))
+		if m.shot(i+1, file) == nil {
+			lines += "\nsee " + file
+		}
+	}
+	if log := m.appLog(); len(log) > 0 {
+		file := filepath.Join(dir, "app.log")
+		if os.WriteFile(file, log, 0o644) == nil {
+			lines += "\nsee " + file
+		}
+	}
+	return lines
 }
 
 // checks lists the executables in the checks folder. Other files are helpers.

@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><title>mouse</title>
+<!-- The box starts magenta, and gets a new colour for each thing the mouse does to it. -->
+<style>body { margin: 0; background: #fff; user-select: none } div { position: absolute; left: 100px; top: 100px; width: 200px; height: 200px; background: #ff00ff }</style>
+<div></div>
+<script>
+const box = document.querySelector('div'), paint = c => box.style.background = c
+let from = null
+box.addEventListener('mouseenter', () => paint('#0000ff'), { once: true }) // a drag can enter again
+box.oncontextmenu = e => { e.preventDefault(); paint('#ff0000') }
+box.ondblclick = () => paint('#00ff00')
+box.onauxclick = e => { if (e.button === 1) paint('#00ffff') }
+addEventListener('wheel', e => paint(e.deltaY > 0 ? '#ffff00' : '#ff8000'))
+box.onmousedown = e => { if (e.button === 0) from = e }
+addEventListener('mousemove', e => { if (from) { box.style.left = 100 + e.x - from.x + 'px'; box.style.top = 100 + e.y - from.y + 'px' } })
+addEventListener('mouseup', () => from = null)
+</script>

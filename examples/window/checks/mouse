@@ -1,0 +1,23 @@
+#!/bin/bash
+# The page sees a move, each kind of click, the wheel, and a drag.
+set -euo pipefail
+m=$1; . "$(dirname "$0")/../lib.sh"
+open_page mouse
+read -r x y w h < <(niwa find "$m" ff00ff --wait 20)
+x=$((x + w / 2)) y=$((y + h / 2))
+sees() { niwa find "$m" "$1" --wait 5 >/dev/null || { echo "no $2"; exit 1; }; }
+for _ in 1 2 3; do # a new page can miss the first events
+  niwa click "$m" $x $((y + h)); niwa move "$m" $x $y
+  niwa find "$m" 0000ff --wait 2 >/dev/null 2>&1 && break
+done
+sees 0000ff move
+niwa click "$m" $x $y right; sees ff0000 "right click"
+niwa click "$m" $x $y double; sees 00ff00 "double click"
+niwa click "$m" $x $y middle; sees 00ffff "middle click"
+niwa scroll "$m" down 2; sees ffff00 "scroll down"
+niwa scroll "$m" up; sees ff8000 "scroll up"
+read -r left top _ < <(niwa find "$m" ff8000)
+niwa drag "$m" $x $y $((x + 300)) $((y + 200))
+read -r x y _ < <(niwa find "$m" ff8000 --wait 5)
+[ $((x - left)) -ge 295 ] && [ $((x - left)) -le 305 ] && [ $((y - top)) -ge 195 ] && [ $((y - top)) -le 205 ] ||
+  { echo "dragged by $((x - left)),$((y - top)), want 300,200"; exit 1; }

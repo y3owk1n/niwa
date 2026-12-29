@@ -1,9 +1,10 @@
 # Shared by the checks. Sourced with $m set to the machine.
-open_page() {
+open_page() { # [PAGE]
+  local page=${1:-page}.html
   if [ "$m" = windows ]; then
-    niwa app "$m" 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe' --no-first-run --start-maximized file:///C:/opt/window/page.html
+    niwa app "$m" 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe' --no-first-run --start-maximized "file:///C:/opt/window/$page"
   else
-    niwa app "$m" env MOZ_ENABLE_WAYLAND=1 firefox --no-remote file:///opt/window/page.html
+    niwa app "$m" env MOZ_ENABLE_WAYLAND=1 firefox --no-remote "file:///opt/window/$page"
   fi
 }
 # Waits for a colour, and prints the middle of it and the monitor that shows it.

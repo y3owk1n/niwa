@@ -17,6 +17,8 @@ func TestCheckReportsMistakes(t *testing.T) {
 		"unusable name": {`name = "my tool"`, "has a space"},
 		"no checks":     {`name = "x"`, "names no checks folder"},
 		"no machine":    {"name = \"x\"\nchecks = \"checks\"", "name a machine"},
+		"no executable": {"name = \"x\"\nchecks = \"checks\"\nmachines = [\"fedora\"]", "chmod +x"},
+		"no time":       {"name = \"x\"\ntimeout = 0", "above 0"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -36,6 +38,26 @@ func TestCheckReportsMistakes(t *testing.T) {
 	}
 }
 
+// A name that is neither a check nor a machine stops niwa before the build.
+func TestCheckReportsTypo(t *testing.T) {
+	t.Setenv("NIWA_HOME", t.TempDir())
+	dir := t.TempDir()
+	if err := errors.Join(
+		os.Mkdir(filepath.Join(dir, "checks"), 0o755),
+		os.WriteFile(filepath.Join(dir, "checks", "greets"), []byte("#!/bin/sh\n"), 0o755),
+		os.WriteFile(filepath.Join(dir, "niwa.toml"), []byte("name = \"x\"\nchecks = \"checks\"\nmachines = [\"fedora\"]\nbuild = \"touch built\""), 0o644),
+	); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	if err := run([]string{"check", "greet"}); err == nil || !strings.Contains(err.Error(), "the checks are: greets") {
+		t.Fatalf("got %v, want an error that lists the checks", err)
+	}
+	if _, err := os.Stat("built"); err == nil {
+		t.Fatal("the build ran before the mistake was reported")
+	}
+}
+
 // Windows cannot do two things that Linux can, and niwa says so before it
 // touches the machine.
 func TestWindowsReportsMistakes(t *testing.T) {
@@ -47,6 +69,7 @@ func TestWindowsReportsMistakes(t *testing.T) {
 	}{
 		"no installer":          {[]string{"create", "windows"}, "NIWA_WINDOWS_ISO"},
 		"line break in command": {[]string{"run", "windows", "powershell", "a\nb"}, "line break"},
+		"option of the command": {[]string{"run", "windows", "powershell", "-NoLogo", "a\nb"}, "line break"}, // not niwa's
 	} {
 		t.Run(name, func(t *testing.T) {
 			if err := run(c.args); err == nil || !strings.Contains(err.Error(), c.want) {

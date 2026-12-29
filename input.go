@@ -118,18 +118,24 @@ func (m machine) key(combo string) error {
 	return q.press(strings.Split(combo, "+")...)
 }
 
-// click clicks a pixel of a monitor's screenshot. The tablet covers the whole
-// desktop, so the pixel is first placed on that.
-func (m machine) click(monitor, x, y int) error {
+// A pointer moves and presses the machine's mouse. Its tablet covers the whole
+// desktop, so a pixel of a monitor's screenshot is first placed on that.
+type pointer struct {
+	*qmp
+	w, h    int // of the screenshot
+	at, all box // the monitor, and what the tablet covers
+}
+
+func (m machine) pointer(monitor int) (*pointer, error) {
 	p, err := m.picture(monitor)
 	if err != nil {
-		return err
-	}
-	if m.windows() && monitor == 2 {
-		return m.windowsClick(x, y)
+		return nil, err
 	}
 	at, all := box{W: 1, H: 1}, box{W: 1, H: 1}
 	if m.windows() {
+		if monitor == 2 {
+			return nil, errors.New("on the second monitor of Windows, niwa has only a left click")
+		}
 		// Its tablet covers the first monitor only.
 	} else if layout := m.layout(); len(layout) >= monitor {
 		at, all = layout[monitor-1], whole(layout)
@@ -139,25 +145,93 @@ func (m machine) click(monitor, x, y int) error {
 			all = at
 		}
 	} else if monitor > 1 {
-		return fmt.Errorf("monitor %d of %s is off, run: niwa monitors %s %d", monitor, m, m, monitor)
+		return nil, fmt.Errorf("monitor %d of %s is off, run: niwa monitors %s %d", monitor, m, m, monitor)
 	}
-	tablet := func(pixel, size int, at, length, from, total float64) int {
-		return int((at + float64(pixel)/float64(size)*length - from) / total * 32767)
+	q, err := m.qmp()
+	if err != nil {
+		return nil, err
 	}
+	return &pointer{q, p.w, p.h, at, all}, nil
+}
+
+func (p *pointer) send(events ...any) error {
+	defer time.Sleep(80 * time.Millisecond)
+	return p.do("input-send-event", map[string]any{"events": events})
+}
+
+func (p *pointer) move(x, y int) error {
+	axis := func(name string, pixel, size int, at, length, from, total float64) any {
+		value := int((at + float64(pixel)/float64(size)*length - from) / total * 32767)
+		return map[string]any{"type": "abs", "data": map[string]any{"axis": name, "value": value}}
+	}
+	return p.send(axis("x", x, p.w, p.at.X, p.at.W, p.all.X, p.all.W), axis("y", y, p.h, p.at.Y, p.at.H, p.all.Y, p.all.H))
+}
+
+func (p *pointer) button(name string, down bool) error {
+	return p.send(map[string]any{"type": "btn", "data": map[string]any{"button": name, "down": down}})
+}
+
+func (p *pointer) press(button string) error {
+	return errors.Join(p.button(button, true), p.button(button, false))
+}
+
+// click clicks a pixel. The kind is left, right, middle, or double.
+func (m machine) click(monitor, x, y int, kind string) error {
+	if m.windows() && monitor == 2 && kind == "left" {
+		return m.windowsClick(x, y)
+	}
+	p, err := m.pointer(monitor)
+	if err != nil {
+		return err
+	}
+	defer p.conn.Close()
+	if err := p.move(x, y); err != nil {
+		return err
+	}
+	if kind == "double" {
+		return errors.Join(p.press("left"), p.press("left"))
+	}
+	return p.press(kind)
+}
+
+// move leaves the pointer on a pixel.
+func (m machine) move(monitor, x, y int) error {
+	p, err := m.pointer(monitor)
+	if err != nil {
+		return err
+	}
+	defer p.conn.Close()
+	return p.move(x, y)
+}
+
+// drag holds the left button from one pixel to another. It stops on the way,
+// because a program can ignore a drag that jumps.
+func (m machine) drag(monitor, x, y, toX, toY int) error {
+	p, err := m.pointer(monitor)
+	if err != nil {
+		return err
+	}
+	defer p.conn.Close()
+	if err := errors.Join(p.move(x, y), p.button("left", true)); err != nil {
+		return err
+	}
+	const steps = 10
+	for i := 1; i <= steps && err == nil; i++ {
+		err = p.move(x+(toX-x)*i/steps, y+(toY-y)*i/steps)
+	}
+	return errors.Join(err, p.button("left", false))
+}
+
+// scroll turns the wheel where the pointer is.
+func (m machine) scroll(direction string, steps int) error {
 	q, err := m.qmp()
 	if err != nil {
 		return err
 	}
-	defer q.conn.Close()
-	send := func(events ...any) error {
-		defer time.Sleep(80 * time.Millisecond)
-		return q.do("input-send-event", map[string]any{"events": events})
+	p := pointer{qmp: q}
+	defer p.conn.Close()
+	for i := 0; i < steps && err == nil; i++ {
+		err = p.press("wheel-" + direction)
 	}
-	event := func(kind string, data map[string]any) any { return map[string]any{"type": kind, "data": data} }
-	return errors.Join(
-		send(event("abs", map[string]any{"axis": "x", "value": tablet(x, p.Bounds().Dx(), at.X, at.W, all.X, all.W)}),
-			event("abs", map[string]any{"axis": "y", "value": tablet(y, p.Bounds().Dy(), at.Y, at.H, all.Y, all.H)})),
-		send(event("btn", map[string]any{"button": "left", "down": true})),
-		send(event("btn", map[string]any{"button": "left", "down": false})),
-	)
+	return err
 }
