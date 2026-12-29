@@ -40,8 +40,7 @@ video: {display: vnc}
 const windowsInstall = windowsScreen + " -global qemu-xhci.msi=off -global qemu-xhci.msix=off"
 
 // watchInstaller restarts an installer that hangs before it writes to the disk.
-// Some do on a busy Mac, and I did not find out why. A good one writes after
-// about 15 seconds.
+// Some do, and the cause is unknown. A good one writes after about 15 seconds.
 func (m machine) watchInstaller() {
 	for range 10 {
 		for range 90 {
