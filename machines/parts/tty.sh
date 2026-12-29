@@ -21,6 +21,8 @@ for file in "/usr/share/wayland-sessions/$name.desktop" "/usr/share/xsessions/$n
   case $file in /usr/share/xsessions/*) type=x11 command="startx /usr/local/bin/niwa-x11 $command -- vt1" ;; esac
   break
 done
+# With threads, Mesa can still be drawing when the kernel copies the screen to QEMU.
+export LP_NUM_THREADS=0
 export XDG_SESSION_TYPE=$type XDG_CURRENT_DESKTOP="${desktop:-${name%% *}}"
 exec $command
 E

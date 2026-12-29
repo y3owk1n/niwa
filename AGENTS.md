@@ -63,6 +63,9 @@ check on a stopped machine includes its boot, so measure speed on a running one.
   one, so `markBooted` writes the new one.
 - **Read the screen as PPM.** QEMU writes PNG several times slower, and the machine
   stands still meanwhile.
+- **Give Mesa no threads in a desktop.** Wayfire and Debian's Sway do not wait for
+  them. The kernel then copies a buffer that is not drawn yet, and the screen of QEMU
+  stays one change behind. `LP_NUM_THREADS=0` in `parts/tty.sh` prevents it.
 - **Set the clock after a reset.** The clock restarts at the time of the save.
 - **Retry the first click after a login.** The desktop can lose it.
 - **Wait before you touch GNOME's overview.** If you close it during the
