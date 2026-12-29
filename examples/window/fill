@@ -1,0 +1,10 @@
+#!/bin/bash
+# Fills the terminal with one colour, and with the next one after each key. The
+# terminal then draws once and stands still.
+printf '\e[?25l'
+while :; do
+  for colour in '255;0;255' '0;255;0' '0;0;255'; do
+    printf '\e[48;2;%sm\e[2J' "$colour"
+    read -rsn1
+  done
+done
