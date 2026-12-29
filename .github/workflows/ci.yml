@@ -13,9 +13,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # GitHub's runners cannot start a virtual machine, so `just e2e` stays local.
+  # niwa runs on Macs only, but nothing here starts a machine, and Linux runners
+  # start sooner. `just e2e` stays local.
   check:
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       # Installs the tools of oku.toml at the versions that oku.lock pins.

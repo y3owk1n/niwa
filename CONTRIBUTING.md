@@ -20,7 +20,7 @@ folder. `just build` writes `bin/niwa`.
 1. Run `just check`. It checks the format, runs the linter and the tests, and
    builds niwa. CI runs the same command.
 2. Run `just e2e`. It builds the plain Fedora machine and tests a small tool on
-   it. CI cannot do this, because its runners cannot start a virtual machine.
+   it. CI does not do this, because it runs on Linux.
 3. If you changed a desktop machine, run `niwa delete` and `niwa create` for it,
    and look at the result with `niwa shot`.
 

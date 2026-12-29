@@ -16,6 +16,12 @@ url = 'https://dl.google.com/go/go1.27.5.darwin-arm64.tar.gz'
 sha256 = 'fc3e42ad253316ca380b8c79650e5949a2070035240bcba14020400eef19d2b0'
 verified = 'checksum-file'
 
+[package.platform.linux-amd64-glibc]
+strategy = 'artifact'
+url = 'https://dl.google.com/go/go1.27.5.linux-amd64.tar.gz'
+sha256 = '174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91'
+verified = 'checksum-file'
+
 [[package]]
 name = 'gofumpt'
 ref = 'github:mvdan/gofumpt'
@@ -32,6 +38,12 @@ strategy = 'artifact'
 url = 'https://github.com/mvdan/gofumpt/releases/download/v0.12.0/gofumpt_v0.12.0_darwin_arm64'
 sha256 = '1a3e325b956ed12c21031d9e13382bd51a4fabb57de8d40428819b9583c3cfb9'
 verified = 'published'
+
+[package.platform.linux-amd64-glibc]
+strategy = 'artifact'
+url = 'https://github.com/mvdan/gofumpt/releases/download/v0.12.0/gofumpt_v0.12.0_linux_amd64'
+sha256 = '3bc4fcad497439918f5f56d4987de4709a99da0a355e6bec13a7278532b01d38'
+verified = 'first-use'
 
 [[package]]
 name = 'golangci-lint'
@@ -51,6 +63,12 @@ url = 'https://github.com/golangci/golangci-lint/releases/download/v2.16.0/golan
 sha256 = '8f3104e0d219eab74e020263cc3b7a19f5b8868bbf4778ccce2eaaa86bfe5bcf'
 verified = 'sigstore'
 
+[package.platform.linux-amd64-glibc]
+strategy = 'artifact'
+url = 'https://github.com/golangci/golangci-lint/releases/download/v2.16.0/golangci-lint-2.16.0-linux-amd64.tar.gz'
+sha256 = '9bb2f6f4a1d527a30f4dbf185efcb6435e86578f3bef62eb0a476467ca15e758'
+verified = 'sigstore'
+
 [[package]]
 name = 'gopls'
 ref = 'go:golang.org/x/tools/gopls'
@@ -61,6 +79,10 @@ manifest = "[package]\nname = \"gopls\"\nhomepage = \"https://pkg.go.dev/golang.
 
 [package.platform]
 [package.platform.darwin-arm64]
+strategy = 'build'
+vendor_sha256 = '1d8a15e13acb9e3c42ab29d08c8e3b8a39188ad1d8e97b7106200e733fb9a91f'
+
+[package.platform.linux-amd64-glibc]
 strategy = 'build'
 vendor_sha256 = '1d8a15e13acb9e3c42ab29d08c8e3b8a39188ad1d8e97b7106200e733fb9a91f'
 
@@ -78,6 +100,12 @@ url = 'https://dl.google.com/go/go1.27.5.darwin-arm64.tar.gz'
 sha256 = 'fc3e42ad253316ca380b8c79650e5949a2070035240bcba14020400eef19d2b0'
 verified = 'checksum-file'
 
+[package.dep.platform.linux-amd64-glibc]
+strategy = 'artifact'
+url = 'https://dl.google.com/go/go1.27.5.linux-amd64.tar.gz'
+sha256 = '174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91'
+verified = 'checksum-file'
+
 [[package]]
 name = 'just'
 ref = 'github:casey/just'
@@ -92,6 +120,12 @@ manifest = "[package]\nname = \"just\"\nhomepage = \"https://github.com/casey/ju
 strategy = 'artifact'
 url = 'https://github.com/casey/just/releases/download/1.60.0/just-1.60.0-aarch64-apple-darwin.tar.gz'
 sha256 = 'e106705404a9d8a6309378437503bc32d5e81c60afb194996ea8079f0936debd'
+verified = 'checksum-file'
+
+[package.platform.linux-amd64-glibc]
+strategy = 'artifact'
+url = 'https://github.com/casey/just/releases/download/1.60.0/just-1.60.0-x86_64-unknown-linux-musl.tar.gz'
+sha256 = 'c8f0c3c43a4ad4061857a491dce23427f2828f24cff2ebb6dd8d8024ba79a131'
 verified = 'checksum-file'
 
 [[package]]
