@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -220,9 +221,45 @@ func up(m machine) error {
 	return nil
 }
 
-// atOnce is how many machines check uses at the same time. Each takes 4 GB of
-// memory, and Windows 8 GB.
-const atOnce = 3
+// A room holds the machines that run at the same time. All of them together get
+// half of this computer's memory, and there are never more than three.
+type room struct {
+	sync.Mutex
+	left        sync.Cond
+	size, taken int // GB
+	machines    int
+}
+
+func newRoom() *room {
+	r := &room{size: 16}
+	if out, err := exec.Command("sysctl", "-n", "hw.memsize").Output(); err == nil {
+		if bytes, err := strconv.Atoi(strings.TrimSpace(string(out))); err == nil {
+			r.size = bytes >> 30 / 2
+		}
+	}
+	r.left.L = r
+	return r
+}
+
+func (r *room) fits(gb int) bool { return r.machines < 3 && r.taken+gb <= r.size }
+
+// enter waits until the machine fits. One that never fits runs alone.
+func (r *room) enter(gb int) (leave func()) {
+	r.Lock()
+	defer r.Unlock()
+	for r.machines > 0 && !r.fits(gb) {
+		r.left.Wait()
+	}
+	r.machines++
+	r.taken += gb
+	return func() {
+		r.Lock()
+		defer r.Unlock()
+		r.machines--
+		r.taken -= gb
+		r.left.Broadcast()
+	}
+}
 
 // check runs every check on every machine, or the named ones. Machines run at
 // the same time. Each check starts from a freshly reset machine.
@@ -272,17 +309,20 @@ func check(args []string, times int) error {
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	failed := 0
-	slots := make(chan struct{}, atOnce)
+	room, total := newRoom(), 0
+	for _, name := range machines {
+		total += machine(name).memory()
+	}
+	crowded := len(machines) > 3 || total > room.size
 	for _, name := range machines {
 		wg.Go(func() {
-			slots <- struct{}{}
-			defer func() { <-slots }()
 			m, tag := machine(name), ""
+			defer room.enter(m.memory())()
 			unlock, broken := m.lock()
 			if broken == nil {
 				defer unlock()
 				// All of them left on would fill the memory.
-				if len(machines) > atOnce && !m.running() {
+				if crowded && !m.running() {
 					defer func() { _ = m.discard() }()
 				}
 			}
