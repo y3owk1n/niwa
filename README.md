@@ -14,7 +14,7 @@ machines of its own.
 
 - A Mac with Apple silicon
 - [Lima](https://lima-vm.io) 2.3 and QEMU 11, which oku installs with niwa
-- 1 GB of disk for Lima and QEMU, 1 to 9 GB for each Linux machine, and 25 GB
+- 1 GB of disk for Lima and QEMU, 1 to 10 GB for each Linux machine, and 25 GB
   for Windows
 - 4 GB of memory for each Linux machine that runs, and 8 GB for Windows
 

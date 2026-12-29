@@ -6,4 +6,9 @@ recipes = "machines" # neru-build, which build-neru uses
 files = ["build/neru", "build/neru.exe", "pages"]
 prepare = "prepare"
 checks = "checks"
+# Some checks fail where Neru cannot ask the desktop where a window is:
+# - on-target on river, mango and scroll
+# - second-monitor on river, wayfire, labwc, mango, budgie and scroll
+# - click on scroll
+# niri has one monitor here, so second-monitor fails there too.
 machines = ["gnome", "kde", "hyprland"]
