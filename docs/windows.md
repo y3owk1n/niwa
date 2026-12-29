@@ -1,0 +1,61 @@
+# Test on Windows
+
+niwa runs Windows 11 for ARM without a window, and drives it as it drives Linux.
+
+## Build the machine
+
+1. Download the ARM64 ISO of Windows 11 from
+   [Microsoft](https://www.microsoft.com/software-download/windows11arm64).
+   Choose **English (United States)**, because the installer stops halfway in
+   other languages.
+
+2. Build the machine from it.
+
+	```sh
+	NIWA_WINDOWS_ISO=~/Downloads/Win11_Arm64.iso niwa create windows
+	```
+
+	niwa installs Windows and logs it in, which takes about 10 minutes. The
+	first time, Lima also downloads 840 MB of drivers.
+
+3. Look at the result.
+
+	```sh
+	niwa shot windows
+	```
+
+You can delete the ISO afterwards, because Lima keeps its own copy. Download it
+again before you rebuild the machine.
+
+## Test a tool on Windows and Linux
+
+Build the tool for both, and list both files. Windows runs `hello.exe` when a
+check runs `hello`, so a check can stay the same.
+
+```toml
+build = """
+export CGO_ENABLED=0 GOARCH=arm64
+GOOS=linux go build -o build/hello .
+GOOS=windows go build -o build/hello.exe .
+"""
+files = ["build/hello", "build/hello.exe"]
+machines = ["fedora", "windows"]
+```
+
+## What differs from Linux
+
+- **There is no shell unless you name one.** To use a pipe or a variable, run
+  `niwa run windows cmd /c 'echo %PATH%'`, or use `powershell -Command`.
+- **A command cannot contain a line break.** Put a long script in a file, and add
+  that file to `files`.
+- **Commands run without administrator rights.** Put `sudo` in front of a command
+  that needs them. It asks for nothing.
+- **You cannot replace a program that is running.** Stop it with
+  `niwa run windows taskkill /f /im hello.exe` before `niwa push windows`, and at
+  the end of a `prepare` script.
+- **A second app gets its own log.** When an earlier app still writes to
+  `C:\Users\lab\app.log`, the next one writes to `app-NUMBER.log` in the same
+  folder.
+- **The screen is 800 by 600 pixels.**
+- **Windows Update is off**, because its downloads would start again after every
+  reset.

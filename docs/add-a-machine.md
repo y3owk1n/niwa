@@ -1,6 +1,6 @@
 # Add a machine
 
-A machine is one script in `machines/`. The name of the file is the name of the
+A Linux machine is one script in `machines/`. The name of the file is the name of the
 machine. niwa runs the script as root on a new image.
 
 ## Add a machine without a desktop

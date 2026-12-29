@@ -78,12 +78,12 @@ func run(args []string) error {
 		if err := need(1, "COMMAND..."); err != nil {
 			return err
 		}
-		return m.ssh(inSession(args), os.Stdin, os.Stdout, os.Stderr)
+		return m.run(args)
 	case "app":
 		if err := need(1, "PROGRAM..."); err != nil {
 			return err
 		}
-		return m.ssh(inSession([]string{"sh", "-c", `setsid "$@" > /tmp/app.log 2>&1 < /dev/null &`, "sh"}, args...), nil, os.Stdout, os.Stderr)
+		return m.app(args)
 	case "sh":
 		return m.shell()
 	case "type":

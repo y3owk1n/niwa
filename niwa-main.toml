@@ -2,7 +2,7 @@
 # newest commit of main.
 [package]
 name = "niwa"
-description = "Tests a tool on disposable Linux desktops, built from the main branch"
+description = "Tests a tool on disposable Linux and Windows desktops, built from the main branch"
 homepage = "https://github.com/y3owk1n/niwa"
 license = "MIT"
 
