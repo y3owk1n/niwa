@@ -84,7 +84,12 @@ func (t *tool) push(m machine) error {
 		}
 		// Removing the old copy first lets a running program be replaced.
 		dir := "/opt/" + t.Name
-		err = m.ssh("sudo mkdir -p "+dir+" && sudo rm -rf "+quote(dir+"/"+filepath.Base(path))+" && sudo tar --no-same-owner -xf - -C "+dir+" && sudo chmod -R a+rX "+dir, out, os.Stderr, os.Stderr)
+		script := "sudo mkdir -p " + dir + " && sudo rm -rf " + quote(dir+"/"+filepath.Base(path)) + " && sudo tar --no-same-owner -xf - -C " + dir + " && sudo chmod -R a+rX " + dir
+		if m.windows() {
+			dir = `C:\opt\` + t.Name
+			script = fmt.Sprintf(`(mkdir "%[1]s" & rmdir /s /q "%[1]s\%[2]s" & del /q "%[1]s\%[2]s") 2>nul & tar -xf - -C "%[1]s"`, dir, filepath.Base(path))
+		}
+		err = m.ssh(script, out, os.Stderr, os.Stderr)
 		if err := errors.Join(err, tar.Wait()); err != nil {
 			return fmt.Errorf("copy %s to %s: %w", f, m, err)
 		}
@@ -194,7 +199,7 @@ func check(args []string) error {
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	failed := 0
-	slots := make(chan struct{}, 3) // each machine takes 4 GB of memory
+	slots := make(chan struct{}, 3) // each machine takes 4 GB of memory, and Windows 8 GB
 	for _, name := range machines {
 		wg.Go(func() {
 			slots <- struct{}{}

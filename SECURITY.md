@@ -27,6 +27,7 @@ SSH and the screen of each machine listen only on `127.0.0.1` of your Mac.
 
 - oku checks Lima against its signed release, and each QEMU package against the
   sha256 in `.oku/qemu.toml`.
-- Lima checks the Fedora image against a sha256.
+- Lima checks the Fedora image and the Windows drivers against a sha256.
+- niwa does not check the Windows installer that you download.
 - niwa does not check the Debian image, because Debian replaces that image often
   under the same URL.

@@ -48,7 +48,11 @@ func limactl(args ...string) *exec.Cmd {
 
 // lima runs limactl quietly, and shows what it said when it fails.
 func (m machine) lima(args ...string) error {
-	out, err := limactl(append([]string{"--tty=false"}, args...)...).CombinedOutput()
+	c := limactl(append([]string{"--tty=false"}, args...)...)
+	if m.windows() && !m.exists() {
+		c.Env = append(c.Env, windowsInstall)
+	}
+	out, err := c.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("limactl %s: %w\n%s", strings.Join(args, " "), err, tail(out, 15))
 	}
@@ -88,7 +92,11 @@ type recipe struct {
 }
 
 func (m machine) recipe() (r recipe, err error) {
-	b, err := recipes.ReadFile("machines/" + string(m) + ".sh")
+	file := "machines/" + string(m) + ".sh"
+	if m.windows() {
+		file = "machines/" + string(m) + ".ps1"
+	}
+	b, err := recipes.ReadFile(file)
 	if err != nil {
 		return r, fmt.Errorf("no machine named %s, see: niwa machines", m)
 	}
@@ -126,15 +134,29 @@ func (m machine) create() error {
 	if strings.Contains(r.image, "://") {
 		image = "images: [{location: " + r.image + "}]"
 	}
+	config, limit := fmt.Sprintf(template, image), "10m"
+	root := "sudo env NIWA_DEBIAN_MIRROR=" + quote(os.Getenv("NIWA_DEBIAN_MIRROR")) + " bash -eu"
+	if m.windows() {
+		if r.image, err = filepath.Abs(os.Getenv("NIWA_WINDOWS_ISO")); err != nil {
+			return err
+		}
+		if i, err := os.Stat(r.image); err != nil || i.IsDir() {
+			return errors.New("set NIWA_WINDOWS_ISO to the path of the Windows installer, see docs/windows.md in the niwa repo")
+		}
+		config, limit = fmt.Sprintf(windowsTemplate, r.image), "60m"
+		root = `powershell -NoProfile -ExecutionPolicy Bypass -Command "iex ([Console]::In.ReadToEnd())"`
+	}
 	f, err := os.CreateTemp("", "niwa-*.yaml")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(f.Name())
-	fmt.Fprintf(f, template, image)
-	f.Close()
+	_, err = f.WriteString(config)
+	if err := errors.Join(err, f.Close()); err != nil {
+		return err
+	}
 	fmt.Fprintf(os.Stderr, "%s: starting %s\n", m, r.image)
-	if err := m.lima("start", "--timeout", "10m", "--name", string(m), f.Name()); err != nil {
+	if err := m.lima("start", "--timeout", limit, "--name", string(m), f.Name()); err != nil {
 		return err
 	}
 	for _, p := range append(slices.Clone(r.parts), "") {
@@ -148,7 +170,6 @@ func (m machine) create() error {
 		}
 		fmt.Fprintf(os.Stderr, "%s: setting up %s\n", m, name)
 		var log bytes.Buffer
-		root := "sudo env NIWA_DEBIAN_MIRROR=" + quote(os.Getenv("NIWA_DEBIAN_MIRROR")) + " bash -eu"
 		if err := m.ssh(root, strings.NewReader(script), &log, &log); err != nil {
 			return fmt.Errorf("%s failed in %s: %w\n%s", m, name, err, tail(log.Bytes(), 20))
 		}
@@ -160,10 +181,14 @@ func (m machine) create() error {
 		return err
 	}
 	if r.desktop {
-		if err := m.waitFor(90*time.Second, "test -s /tmp/session.env"); err != nil {
+		up, settle := m.waitFor(90*time.Second, "test -s /tmp/session.env"), 2*time.Second
+		if m.windows() {
+			up, settle = m.waitFor(3*time.Minute, windowsSession+"tasklist | findstr explorer.exe", m.inWindowsSession()...), 15*time.Second
+		}
+		if up != nil {
 			return fmt.Errorf("the desktop never came up, look with: niwa shot %s", m)
 		}
-		time.Sleep(2 * time.Second)
+		time.Sleep(settle)
 	}
 	return m.save("base")
 }
@@ -206,13 +231,16 @@ func (m machine) reset(tag string) error {
 	if err := m.lima("snapshot", "apply", string(m), "--tag", tag); err != nil {
 		return fmt.Errorf("%w\na saved machine loads only in the QEMU that saved it. After a QEMU update, run: niwa delete %s && niwa create %s", err, m, m)
 	}
+	if m.windows() {
+		return m.waitFor(20*time.Second, time.Now().UTC().Format("date 01-02-2006 && time 15:04:05"))
+	}
 	return m.waitFor(20*time.Second, fmt.Sprintf("sudo date -s @%d", time.Now().Unix()))
 }
 
-func (m machine) waitFor(limit time.Duration, script string) error {
+func (m machine) waitFor(limit time.Duration, script string, opts ...string) error {
 	end := time.Now().Add(limit)
 	for {
-		err := m.ssh(script, nil, io.Discard, io.Discard)
+		err := m.ssh(script, nil, io.Discard, io.Discard, opts...)
 		if err == nil || time.Now().After(end) {
 			return err
 		}
@@ -224,11 +252,13 @@ func (m machine) sshArgs(more ...string) []string {
 	return append([]string{"-F", filepath.Join(m.dir(), "ssh.config"), "-o", "ConnectTimeout=5"}, append(more, "lima-"+string(m))...)
 }
 
-func (m machine) ssh(script string, in io.Reader, out, errs io.Writer) error {
+// ssh runs a script outside the desktop session. On Windows it runs as
+// administrator.
+func (m machine) ssh(script string, in io.Reader, out, errs io.Writer, opts ...string) error {
 	if !m.exists() {
 		return fmt.Errorf("%s is not built yet, run: niwa create %s", m, m)
 	}
-	c := exec.Command("ssh", append(m.sshArgs(), script)...)
+	c := exec.Command("ssh", append(m.sshArgs(opts...), script)...)
 	c.Env = append(os.Environ(), "LC_ALL=C.UTF-8")
 	c.Stdin, c.Stdout, c.Stderr = in, out, errs
 	return c.Run()
@@ -247,8 +277,36 @@ func inSession(args []string, more ...string) string {
 
 func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
+// run runs a command in the desktop session.
+func (m machine) run(args []string) error {
+	if m.windows() {
+		command, err := windowsCommand(args)
+		if err != nil {
+			return err
+		}
+		return m.ssh(command, os.Stdin, os.Stdout, os.Stderr, m.inWindowsSession()...)
+	}
+	return m.ssh(inSession(args), os.Stdin, os.Stdout, os.Stderr)
+}
+
+// app starts a program in the desktop session and leaves it running.
+func (m machine) app(args []string) error {
+	if m.windows() {
+		command, err := windowsApp(args)
+		if err != nil {
+			return err
+		}
+		return m.ssh(command, nil, os.Stdout, os.Stderr, m.inWindowsSession()...)
+	}
+	return m.ssh(inSession([]string{"sh", "-c", `setsid "$@" > /tmp/app.log 2>&1 < /dev/null &`, "sh"}, args...), nil, os.Stdout, os.Stderr)
+}
+
 func (m machine) shell() error {
-	c := exec.Command("ssh", append(m.sshArgs("-t"), session+"exec bash")...)
+	opts, script := []string{"-t"}, session+"exec bash"
+	if m.windows() {
+		opts, script = append(m.inWindowsSession(), "-t"), windowsSession+"powershell -NoLogo"
+	}
+	c := exec.Command("ssh", append(m.sshArgs(opts...), script)...)
 	c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
 	return c.Run()
 }
@@ -281,11 +339,11 @@ func (m machine) size() (w, h int, err error) {
 }
 
 func listRecipes() error {
-	files, err := fs.Glob(recipes, "machines/*.sh")
+	files, err := fs.Glob(recipes, "machines/*.*")
 	for _, f := range files {
 		b, _ := recipes.ReadFile(f)
 		first, _, _ := strings.Cut(string(b), "\n")
-		fmt.Printf("%-10s %s\n", strings.TrimSuffix(filepath.Base(f), ".sh"), strings.TrimPrefix(first, "# "))
+		fmt.Printf("%-10s %s\n", strings.TrimSuffix(filepath.Base(f), filepath.Ext(f)), strings.TrimPrefix(first, "# "))
 	}
 	return err
 }

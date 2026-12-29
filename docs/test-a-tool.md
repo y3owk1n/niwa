@@ -8,10 +8,11 @@ builds the tool, resets each machine, copies the tool in, and runs the checks.
 ## Write the first check
 
 These steps test a Go command line tool called `hello`, which prints `hello`. The
-result is in [`examples/hello`](../examples/hello).
+result is in [`examples/hello`](../examples/hello), which also builds for
+Windows.
 
-1. Create `niwa.toml` at the root of the repo. The machines run ARM64 Linux, so
-   build for that.
+1. Create `niwa.toml` at the root of the repo. The machines are ARM64, and this
+   one runs Linux, so build for that.
 
 	```toml
 	name = "hello"
@@ -65,6 +66,8 @@ commands in a check:
 
 An app needs time to open. Repeat a query until it succeeds, as `start_neru`
 does in [the Neru example](../examples/neru/lib.sh).
+
+To test on Windows as well, read [Test on Windows](windows.md).
 
 ## Prepare a machine once
 

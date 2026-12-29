@@ -4,7 +4,7 @@ For any AI agent that works on this repo. `CLAUDE.md` is a symlink to this file,
 so edit this one. Personal notes go in `AGENTS.local.md` or `CLAUDE.local.md`,
 which git ignores.
 
-niwa is a Go CLI that tests tools on disposable Linux machines. It uses Lima to
+niwa is a Go CLI that tests tools on disposable Linux and Windows machines. It uses Lima to
 create, start, and stop a machine. It runs commands over SSH, and sends keys and
 clicks to QMP, the control socket of QEMU.
 
@@ -15,7 +15,8 @@ clicks to QMP, the control socket of QEMU.
 | How a user tests a tool | `docs/test-a-tool.md` |
 | How to add a machine | `docs/add-a-machine.md` |
 | Every key, header, variable, and path | `docs/reference.md` |
-| Why macOS and Windows do not work yet | `docs/macos-and-windows.md` |
+| What differs on Windows | `docs/windows.md` |
+| Why macOS does not work yet | `docs/macos.md` |
 
 A change to a command updates `usage.txt`, and `docs/reference.md` when it names
 that command, in the same commit.
@@ -60,5 +61,12 @@ check on a stopped machine includes its boot, so measure speed on a running one.
   login animation, GNOME ignores all input until the next login.
 - **Choose a Debian image named `generic`.** The kernel of `genericcloud` has no
   graphics drivers.
+- **Turn off the USB interrupts only for the Windows install.** With them on, the
+  installer took an hour. With them off, QEMU 11.2 crashes when it loads a saved
+  state.
+- **Run Windows desktop commands through port 2222.** Lima's own SSH server runs
+  them outside the desktop, where they cannot open a window.
+- **Start every such command with `windowsSession`.** Without it, each command
+  opens a terminal window for a moment, which takes the focus.
 - **Wait for a program to exit before a save.** Neru saved while it exited
   could not start again after a reset.

@@ -1,17 +1,18 @@
 # niwa
 
-niwa runs your tool on disposable Linux desktops from a Mac, and checks that the
-tool works there. Each desktop is a [Lima](https://lima-vm.io) virtual machine,
-which niwa calls a machine. niwa builds a machine once and saves it while it
-runs. Before each check, niwa resets the machine to that saved state. A reset
-takes one to two seconds.
+niwa runs your tool on disposable Linux and Windows desktops from a Mac, and
+checks that the tool works there. Each desktop is a
+[Lima](https://lima-vm.io) virtual machine, which niwa calls a machine. niwa
+builds a machine once and saves it while it runs. Before each check, niwa resets
+the machine to that saved state. A reset takes about two seconds.
 
 ## Requirements
 
 - A Mac with Apple silicon
 - [Lima](https://lima-vm.io) 2.3 and QEMU 11, which oku installs with niwa
-- 1 GB of disk for Lima and QEMU, and 1 to 9 GB for each machine
-- 4 GB of memory for each machine that runs
+- 1 GB of disk for Lima and QEMU, 1 to 9 GB for each Linux machine, and 25 GB
+  for Windows
+- 4 GB of memory for each Linux machine that runs, and 8 GB for Windows
 
 ## Install
 
@@ -54,10 +55,10 @@ command takes about two minutes. The second one saves a screenshot as
 | GNOME on Fedora 44 (`gnome`) | Works |
 | KDE Plasma on Fedora 44 (`kde`) | Works |
 | Hyprland on Debian unstable (`hyprland`) | Works |
-| macOS | [Not supported yet](docs/macos-and-windows.md) |
-| Windows | [Not supported yet](docs/macos-and-windows.md) |
+| Windows 11 (`windows`) | Works, after you [download the installer](docs/windows.md) |
+| macOS | [Not supported yet](docs/macos.md) |
 
-The machines run ARM64 Linux and draw without a GPU.
+The machines are ARM64 and draw without a GPU.
 
 ## Examples
 
@@ -71,9 +72,10 @@ The machines run ARM64 Linux and draw without a GPU.
 
 - [Test a tool](docs/test-a-tool.md) shows how to write checks for your own tool.
 - [Add a machine](docs/add-a-machine.md) shows how to add another Linux system.
+- [Test on Windows](docs/windows.md) shows how to build the Windows machine, and
+  what differs from Linux.
 - [Reference](docs/reference.md) lists every key, variable, and path.
-- [macOS and Windows](docs/macos-and-windows.md) explains why niwa does not
-  support them yet.
+- [macOS](docs/macos.md) explains why niwa does not support it yet.
 
 ## Contributing
 

@@ -34,3 +34,23 @@ func TestCheckReportsMistakes(t *testing.T) {
 		})
 	}
 }
+
+// Windows cannot do two things that Linux can, and niwa says so before it
+// touches the machine.
+func TestWindowsReportsMistakes(t *testing.T) {
+	t.Setenv("NIWA_HOME", t.TempDir())
+	t.Setenv("NIWA_WINDOWS_ISO", "")
+	for name, c := range map[string]struct {
+		args []string
+		want string
+	}{
+		"no installer":          {[]string{"create", "windows"}, "NIWA_WINDOWS_ISO"},
+		"line break in command": {[]string{"run", "windows", "powershell", "a\nb"}, "line break"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := run(c.args); err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("got %v, want an error with %q", err, c.want)
+			}
+		})
+	}
+}

@@ -1,5 +1,9 @@
 name = "hello"
-build = "CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o build/hello ."
-files = ["build/hello"]
+build = """
+export CGO_ENABLED=0 GOARCH=arm64
+GOOS=linux go build -o build/hello .
+GOOS=windows go build -o build/hello.exe .
+"""
+files = ["build/hello", "build/hello.exe"]
 checks = "checks"
 machines = ["fedora"]
