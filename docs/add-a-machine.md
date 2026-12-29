@@ -55,6 +55,10 @@ do these things:
    which is `Virtual-1` or `Virtual-2`. The parts `wayland` and `x11` have one that
    works for most compositors and window managers.
 
+When you test two monitors, `niwa click` can land on the wrong one, because some
+desktops tie the mouse to a single monitor. Then write `/etc/niwa/point`, which moves
+the pointer to the monitor with the number that it gets. `cosmic.sh` has one.
+
 These parts do most of that work:
 
 | Part | What it does |
@@ -66,6 +70,7 @@ These parts do most of that work:
 | `tty` | Logs in on the console and starts the desktop that `/etc/niwa/desktop` names |
 | `wayland`, `x11` | Sets up the session of a compositor or a window manager |
 | `sway` | The configuration of Sway |
+| `terra` | The Terra package repository, for Fedora |
 | `autostart` | Runs `niwa-session` on a full desktop |
 
 If the desktop needs a command at each login, write it to `/etc/niwa/start` and

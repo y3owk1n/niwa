@@ -22,8 +22,8 @@ and assume.
 | `niwa monitors` | Without a number, prints `X Y WIDTH HEIGHT SCALE` of each monitor. The first four are in the units of the desktop. The scale is the number of screenshot pixels in one unit. |
 | `niwa screen` | Sets a scale of 1 when you name none. Does not work on Windows. |
 
-`create`, `up`, `down`, `delete`, and `check` wait while another niwa process
-uses the same machine.
+`create`, `start`, `up`, `down`, `delete`, and `check` wait while another niwa
+process uses the same machine.
 
 ## `niwa.toml`
 
@@ -56,8 +56,8 @@ prints the output only on failure.
 
 ## Script headers
 
-A machine script starts with comments that niwa reads. The Windows
-script does not use them.
+A machine script starts with comments that niwa reads. The Windows script uses only
+`# desktop: yes`.
 
 | Header | Meaning |
 | --- | --- |
