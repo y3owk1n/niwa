@@ -25,10 +25,8 @@ oku add github:y3owk1n/niwa#niwa-main
 ```
 
 [oku](https://github.com/y3owk1n/oku) builds the newest commit and installs Lima
-and QEMU for niwa only. They do not appear on your `PATH`.
-
-To complete commands and machine names with Tab, run `niwa completion fish`, `zsh`, or
-`bash`, and load what it prints. `niwa completion fish --help` says how.
+and QEMU for niwa only. They do not appear on your `PATH`. Tab completes the commands
+and the names of machines and checks.
 
 To build niwa yourself, run `oku sync && oku allow` in this repo, and then
 `go build -o bin/niwa .`. Without oku, install Go 1.27, Lima, and QEMU first.

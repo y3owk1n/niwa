@@ -90,32 +90,47 @@ func (t *tool) build() error {
 }
 
 func (t *tool) push(m machine) error {
+	if len(t.Files) == 0 {
+		return nil
+	}
+	pack := []string{"--no-xattrs", "-cf", "-"}
+	var names []string
 	for _, f := range t.Files {
 		path := os.ExpandEnv(f)
 		if !filepath.IsAbs(path) {
 			path = filepath.Join(t.dir, path)
 		}
-		tar := exec.Command("tar", "--no-xattrs", "-C", filepath.Dir(path), "-cf", "-", filepath.Base(path))
-		tar.Env = append(os.Environ(), "COPYFILE_DISABLE=1")
-		tar.Stderr = os.Stderr
-		out, err := tar.StdoutPipe()
-		if err != nil {
-			return err
+		pack = append(pack, "-C", filepath.Dir(path), filepath.Base(path))
+		names = append(names, filepath.Base(path))
+	}
+	// Removing the old copy first lets a running program be replaced.
+	dir := "/opt/" + t.Name
+	script := "sudo mkdir -p " + dir + " && cd " + dir + " && sudo rm -rf --"
+	for _, n := range names {
+		script += " " + quote(n)
+	}
+	script += " && sudo tar --no-same-owner -xf - && sudo chmod -R a+rX ."
+	if m.windows() {
+		dir = `C:\opt\` + t.Name
+		script = `(mkdir "` + dir + `"`
+		for _, n := range names {
+			script += fmt.Sprintf(` & rmdir /s /q "%[1]s\%[2]s" & del /q "%[1]s\%[2]s"`, dir, n)
 		}
-		if err := tar.Start(); err != nil {
-			return err
-		}
-		// Removing the old copy first lets a running program be replaced.
-		dir := "/opt/" + t.Name
-		script := "sudo mkdir -p " + dir + " && sudo rm -rf " + quote(dir+"/"+filepath.Base(path)) + " && sudo tar --no-same-owner -xf - -C " + dir + " && sudo chmod -R a+rX " + dir
-		if m.windows() {
-			dir = `C:\opt\` + t.Name
-			script = fmt.Sprintf(`(mkdir "%[1]s" & rmdir /s /q "%[1]s\%[2]s" & del /q "%[1]s\%[2]s") 2>nul & tar -xf - -C "%[1]s"`, dir, filepath.Base(path))
-		}
-		err = m.ssh(script, out, os.Stderr, os.Stderr)
-		if err := errors.Join(err, tar.Wait()); err != nil {
-			return fmt.Errorf("copy %s to %s: %w", f, m, err)
-		}
+		script += `) 2>nul & tar -xf - -C "` + dir + `"`
+	}
+	tar := exec.Command("tar", pack...)
+	tar.Env = append(os.Environ(), "COPYFILE_DISABLE=1")
+	tar.Stderr = os.Stderr
+	out, err := tar.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := tar.Start(); err != nil {
+		return err
+	}
+	err = m.ssh(script, out, os.Stderr, os.Stderr)
+	if err := errors.Join(err, tar.Wait()); err != nil {
+		return fmt.Errorf("copy %s to %s: %w", strings.Join(t.Files, ", "), m, err)
 	}
 	return nil
 }
@@ -145,7 +160,7 @@ func (t *tool) prepare(m machine) (tag string, err error) {
 	if done, err := m.built(); err != nil {
 		return "", err
 	} else if !done {
-		if err := m.create(); err != nil {
+		if err := m.create(false); err != nil {
 			return "", err
 		}
 	}
@@ -211,7 +226,7 @@ const atOnce = 3
 
 // check runs every check on every machine, or the named ones. Machines run at
 // the same time. Each check starts from a freshly reset machine.
-func check(args []string) error {
+func check(args []string, times int) error {
 	t, err := loadTool()
 	if err != nil {
 		return err
@@ -241,8 +256,14 @@ func check(args []string) error {
 		return fmt.Errorf("%s has no executable file, make each check one with: chmod +x", filepath.Join(t.dir, t.Checks))
 	}
 	for _, name := range machines {
-		if _, err := machine(name).recipe(); err != nil && !machine(name).exists() {
+		if err := machine(name).known(); err != nil {
 			return fmt.Errorf("%w\nthe checks are: %s", err, strings.Join(all, ", "))
+		}
+	}
+	names = slices.Repeat(names, times)
+	for _, name := range machines {
+		if why := machine(name).outdated(); why != "" {
+			fmt.Fprintf(os.Stderr, "%s: %s, run: niwa create --again %s\n", name, why, name)
 		}
 	}
 	if err := t.build(); err != nil {

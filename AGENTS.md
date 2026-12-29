@@ -91,5 +91,10 @@ check on a stopped machine includes its boot, so measure speed on a running one.
   them outside the desktop, where they cannot open a window.
 - **Start every such command with `windowsSession`.** Without it, each command
   opens a terminal window for a moment, which takes the focus.
+- **Keep the output of a check out of a shared SSH connection.** The connection for
+  Windows commands outlives the command. If its proxy holds the output open, niwa
+  waits for it and fails the check.
+- **Start a Windows app from a script for `cscript`.** PowerShell takes twice as long
+  after a reset, which every check pays.
 - **Wait for a program to exit before a save.** Neru saved while it exited
   could not start again after a reset.

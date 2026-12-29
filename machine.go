@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"embed"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -59,6 +61,15 @@ func (m machine) limaQEMU(options string, args ...string) error {
 		return fmt.Errorf("limactl %s: %w\n%s", strings.Join(args, " "), err, tail(out, 15))
 	}
 	return nil
+}
+
+// known returns an error for a name that no machine has.
+func (m machine) known() error {
+	if m.exists() {
+		return nil
+	}
+	_, err := m.recipe()
+	return err
 }
 
 // built reports whether create got to its end. When it did not, there is no saved
@@ -176,16 +187,17 @@ user: {name: lab, home: /home/lab}
 video: {display: none}
 `
 
-// create builds the machine once and saves it, booted, as "base".
-func (m machine) create() error {
+// create builds the machine once and saves it, booted, as "base". A machine that
+// is there is an error, or is built again.
+func (m machine) create(again bool) error {
 	r, err := m.recipe()
 	if err != nil {
 		return err
 	}
 	if done, err := m.built(); err != nil {
 		return err
-	} else if done {
-		return fmt.Errorf("%s exists, remove it with: niwa delete %s", m, m)
+	} else if done && !again {
+		return fmt.Errorf("%s exists, build it again with: niwa create --again %s", m, m)
 	}
 	image := "base: template:_images/" + r.image
 	if strings.Contains(r.image, "://") {
@@ -210,7 +222,9 @@ func (m machine) create() error {
 		root = `powershell -NoProfile -ExecutionPolicy Bypass -Command "iex ([Console]::In.ReadToEnd())"`
 	}
 	if m.exists() {
-		fmt.Fprintf(os.Stderr, "%s: its last build did not finish, building it again\n", m)
+		if !again {
+			fmt.Fprintf(os.Stderr, "%s: its last build did not finish, building it again\n", m)
+		}
 		if err := m.delete(); err != nil {
 			return err
 		}
@@ -267,7 +281,70 @@ func (m machine) create() error {
 			}
 		}
 	}
-	return m.save("base")
+	if err := m.save("base"); err != nil {
+		return err
+	}
+	return m.sign()
+}
+
+// signature is the file with what the machine was built from.
+func (m machine) signature() string { return filepath.Join(m.dir(), "niwa-signature") }
+
+// sources returns a sum of all that niwa builds the machine from, and the
+// version of QEMU.
+func (m machine) sources() (sum, qemu string, err error) {
+	r, err := m.recipe()
+	if err != nil {
+		return "", "", err
+	}
+	h := sha256.New()
+	h.Write([]byte(template + windowsTemplate + m.screenOptions() + r.script))
+	for _, p := range r.parts {
+		b, err := readRecipe("parts/" + p + ".sh")
+		if err != nil {
+			return "", "", err
+		}
+		h.Write(b)
+	}
+	qemu, err = qemuVersion()
+	return fmt.Sprintf("%x", h.Sum(nil)), qemu, err
+}
+
+var qemuVersion = sync.OnceValues(func() (string, error) {
+	out, err := exec.Command("qemu-system-aarch64", "--version").Output()
+	first, _, _ := strings.Cut(string(out), "\n")
+	return first, err
+})
+
+func (m machine) sign() error {
+	sum, qemu, err := m.sources()
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(m.signature(), []byte(sum+"\n"+qemu+"\n"), 0o644)
+}
+
+// outdated says why the machine should be built again, or nothing. An older
+// niwa did not write down what it built a machine from.
+func (m machine) outdated() string {
+	b, err := os.ReadFile(m.signature())
+	if err != nil {
+		return ""
+	}
+	sum, qemu, err := m.sources()
+	if err != nil { // the machine of another tool
+		return ""
+	}
+	was := strings.Split(string(b), "\n")
+	switch {
+	case len(was) < 2:
+		return ""
+	case was[1] != qemu:
+		return "QEMU is another version, so its saved states do not load"
+	case was[0] != sum:
+		return "its script changed"
+	}
+	return ""
 }
 
 // begin makes sure that the machine is there and runs. A stopped one starts
@@ -276,7 +353,7 @@ func (m machine) begin() error {
 	if done, err := m.built(); err != nil {
 		return err
 	} else if !done {
-		return m.create()
+		return m.create(false)
 	}
 	if m.running() {
 		return nil
@@ -299,9 +376,29 @@ func (m machine) save(tag string) error {
 	return m.reset(tag)
 }
 
+var errBusy = errors.New("another niwa uses it")
+
 // lock keeps other niwa processes off the machine until unlock is called. A
 // check's own commands do not take it.
 func (m machine) lock() (unlock func(), err error) {
+	unlock, err = m.tryLock()
+	if !errors.Is(err, errBusy) {
+		return unlock, err
+	}
+	fmt.Fprintf(os.Stderr, "%s: waiting for another niwa to finish with it\n", m)
+	return m.flock(syscall.LOCK_EX)
+}
+
+// tryLock is lock, but returns errBusy when it would have to wait.
+func (m machine) tryLock() (unlock func(), err error) {
+	unlock, err = m.flock(syscall.LOCK_EX | syscall.LOCK_NB)
+	if errors.Is(err, syscall.EWOULDBLOCK) {
+		err = errBusy
+	}
+	return unlock, err
+}
+
+func (m machine) flock(how int) (unlock func(), err error) {
 	dir := filepath.Join(home(), "locks")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
@@ -310,11 +407,9 @@ func (m machine) lock() (unlock func(), err error) {
 	if err != nil {
 		return nil, err
 	}
-	if syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
-		fmt.Fprintf(os.Stderr, "%s: waiting for another niwa to finish with it\n", m)
-		if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
-			return nil, err
-		}
+	if err := syscall.Flock(int(f.Fd()), how); err != nil {
+		f.Close()
+		return nil, err
 	}
 	return func() { f.Close() }, nil
 }
@@ -344,7 +439,7 @@ func (m machine) reset(tag string) error {
 		close(started)
 	}
 	if err != nil {
-		return fmt.Errorf("%w\na saved machine loads only in the QEMU that saved it. After a QEMU update, run: niwa delete %s && niwa create %s", err, m, m)
+		return fmt.Errorf("%w\na saved machine loads only in the QEMU that saved it. After a QEMU update, run: niwa create --again %s", err, m)
 	}
 	if m.windows() {
 		return m.waitFor(20*time.Second, time.Now().UTC().Format("date 01-02-2006 && time 15:04:05"))
@@ -415,24 +510,46 @@ func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + 
 
 // run runs a command in the desktop session.
 func (m machine) run(args []string) error {
+	return m.inDesktop(args, os.Stdin, os.Stdout, os.Stderr)
+}
+
+func (m machine) inDesktop(args []string, in io.Reader, out, errs io.Writer) error {
 	if m.windows() {
 		command, err := windowsCommand(args)
 		if err != nil {
 			return err
 		}
-		return m.ssh(command, os.Stdin, os.Stdout, os.Stderr, m.inWindowsSession()...)
+		return m.ssh(command, in, out, errs, m.inWindowsSession()...)
 	}
-	return m.ssh(inSession(args), os.Stdin, os.Stdout, os.Stderr)
+	return m.ssh(inSession(args), in, out, errs)
+}
+
+// runUntil runs a command again until it succeeds, and shows what it printed the
+// last time.
+func (m machine) runUntil(args []string, limit time.Duration) error {
+	for end := time.Now().Add(limit); ; time.Sleep(200 * time.Millisecond) {
+		var out, errs bytes.Buffer
+		err := m.inDesktop(args, nil, &out, &errs)
+		if err != nil && time.Now().Before(end) {
+			continue
+		}
+		_, outErr := out.WriteTo(os.Stdout)
+		_, errsErr := errs.WriteTo(os.Stderr)
+		if err != nil {
+			return err
+		}
+		return errors.Join(outErr, errsErr)
+	}
 }
 
 // app starts a program in the desktop session and leaves it running.
 func (m machine) app(args []string) error {
 	if m.windows() {
-		command, err := windowsApp(args)
+		command, script, err := windowsApp(args)
 		if err != nil {
 			return err
 		}
-		return m.ssh(command, nil, os.Stdout, os.Stderr, m.inWindowsSession()...)
+		return m.ssh(command, strings.NewReader(script), os.Stdout, os.Stderr, m.inWindowsSession()...)
 	}
 	return m.ssh(inSession([]string{"sh", "-c", `setsid "$@" > /tmp/app.log 2>&1 < /dev/null &`, "sh"}, args...), nil, os.Stdout, os.Stderr)
 }
@@ -492,10 +609,75 @@ func listRecipes() error {
 	return nil
 }
 
+// status names every machine that exists, and whether it runs.
+func status() (names []machine, state map[machine]string, err error) {
+	if _, err := os.Stat(filepath.Join(home(), "lima")); errors.Is(err, fs.ErrNotExist) {
+		return nil, nil, nil
+	}
+	out, err := limactl("list", "--format", "{{.Name}}\t{{.Status}}").Output()
+	if err != nil {
+		return nil, nil, fmt.Errorf("list the machines: %w", err)
+	}
+	state = map[machine]string{}
+	for line := range strings.Lines(string(out)) {
+		name, s, _ := strings.Cut(strings.TrimSpace(line), "\t")
+		names = append(names, machine(name))
+		state[machine(name)] = s
+	}
+	return names, state, nil
+}
+
 func listMachines() error {
-	c := limactl("list", "--format", "{{.Name}}\t{{.Status}}")
-	c.Stdout = os.Stdout
-	return c.Run()
+	names, state, err := status()
+	if err != nil {
+		return err
+	}
+	for _, m := range names {
+		note := m.outdated()
+		if done, err := m.built(); err == nil && !done {
+			note = "its build did not finish"
+		}
+		if note != "" {
+			note = "  " + note + ", run: niwa create --again " + string(m)
+		}
+		fmt.Printf("%-16s %-8s %5.1f GB%s\n", m, state[m], float64(m.diskUse())/1e9, note)
+	}
+	return nil
+}
+
+// diskUse is the number of bytes that the machine and its saved states take.
+func (m machine) diskUse() (bytes int64) {
+	files, _ := os.ReadDir(m.dir())
+	for _, f := range files {
+		if i, err := f.Info(); err == nil {
+			if s, ok := i.Sys().(*syscall.Stat_t); ok {
+				bytes += s.Blocks * 512
+			}
+		}
+	}
+	return bytes
+}
+
+// downAll stops every machine that runs, except those that a niwa works on.
+func downAll() error {
+	names, state, err := status()
+	for _, m := range names {
+		if state[m] != "Running" {
+			continue
+		}
+		unlock, busy := m.tryLock()
+		if errors.Is(busy, errBusy) {
+			fmt.Printf("%s stays on, another niwa uses it\n", m)
+			continue
+		}
+		if busy != nil {
+			err = errors.Join(err, busy)
+			continue
+		}
+		err = errors.Join(err, m.discard())
+		unlock()
+	}
+	return err
 }
 
 func tail(b []byte, n int) string {

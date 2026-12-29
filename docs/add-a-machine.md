@@ -34,8 +34,9 @@ your tool, so you do not have to change niwa.
 All your tools share their machines, so start the name with the name of your tool.
 niwa refuses a script that has the name of one of its own machines.
 
-When a script fails, `niwa create` prints the end of its output. Fix the script, run
-`niwa delete hello-rocky`, and repeat step 3.
+When a script fails, `niwa create` prints the end of its output. Fix the script and
+repeat step 3. After you change the script of a finished machine, run
+`niwa create --again hello-rocky`.
 
 ## Add a machine with a desktop
 

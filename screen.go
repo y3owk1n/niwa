@@ -104,6 +104,23 @@ func (m machine) find(monitor int, colour string, limit time.Duration) error {
 	return fmt.Errorf("monitor %d of %s shows nothing in the colour %s", monitor, m, colour)
 }
 
+// still waits until the screen does not change for half a second.
+func (m machine) still(monitor int, limit time.Duration) error {
+	var last picture
+	for end := time.Now().Add(limit); ; time.Sleep(500 * time.Millisecond) {
+		p, err := m.picture(monitor)
+		if err != nil {
+			return err
+		}
+		if bytes.Equal(p.rgb, last.rgb) {
+			return nil
+		}
+		if last = p; time.Now().After(end) {
+			return fmt.Errorf("the screen of %s still changes after %s", m, limit)
+		}
+	}
+}
+
 // locate returns the smallest box around every pixel of the colour.
 func (p picture) locate(want []byte) (found image.Rectangle) {
 	for y := range p.h {

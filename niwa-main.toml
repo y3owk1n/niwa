@@ -32,4 +32,4 @@ env = { CGO_ENABLED = "0", GOFLAGS = "-buildvcs=false" }
 
 # oku writes a program that puts the runtime deps on niwa's PATH.
 [[build.step]]
-install = { bin = [{ name = "niwa", run = "{{prefix}}/libexec/niwa" }] }
+install = { bin = [{ name = "niwa", run = "{{prefix}}/libexec/niwa" }], completions = { generate = "niwa completion {{shell}}" } }

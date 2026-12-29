@@ -1,7 +1,7 @@
 # Shared by prepare and the checks. Sourced with $m set to the machine.
 start_neru() {
   niwa app "$m" neru launch
-  for _ in $(seq 30); do niwa run "$m" neru status >/dev/null 2>&1 && return; sleep 0.2; done
+  niwa run --wait 10 "$m" neru status >/dev/null 2>&1 && return
   echo "neru did not start"
   if [ "$m" = windows ]; then niwa run "$m" cmd /c 'type C:\Users\lab\app.log'; else niwa run "$m" head -c 600 /tmp/app.log; fi
   exit 1
