@@ -5,7 +5,6 @@ import (
 	"embed"
 	"errors"
 	"fmt"
-	"image/png"
 	"io"
 	"io/fs"
 	"os"
@@ -71,11 +70,17 @@ func (m machine) start() error {
 	if m.running() {
 		return nil
 	}
-	options := ""
+	return m.limaQEMU(m.screenOptions(), "start", "--timeout", "5m", string(m))
+}
+
+// linuxScreen replaces Lima's own graphics card, which has no id and one output.
+const linuxScreen = "-display vnc=127.0.0.1:0,to=99,password=on -device virtio-gpu-pci,id=gpu0,max_outputs=2 -device virtio-keyboard-pci -device virtio-tablet-pci"
+
+func (m machine) screenOptions() string {
 	if m.windows() {
-		options = windowsScreen
+		return windowsScreen
 	}
-	return m.limaQEMU(options, "start", "--timeout", "5m", string(m))
+	return linuxScreen
 }
 
 // discard stops the machine at once. Only saved states are kept, and a desktop
@@ -98,14 +103,47 @@ type recipe struct {
 	script  string
 }
 
-func (m machine) recipe() (r recipe, err error) {
-	file := "machines/" + string(m) + ".sh"
-	if m.windows() {
-		file = "machines/" + string(m) + ".ps1"
+// ownRecipes is the folder that niwa.toml names under recipes, if any.
+func ownRecipes() (string, error) {
+	t, err := loadTool()
+	if errors.Is(err, errNoTool) || err == nil && t.Recipes == "" {
+		return "", nil
 	}
-	b, err := recipes.ReadFile(file)
 	if err != nil {
+		return "", err
+	}
+	return filepath.Join(t.dir, t.Recipes), nil
+}
+
+// readRecipe reads a recipe or a part, from niwa or from the tool. All tools
+// share their machines, so a tool cannot replace one of niwa's.
+func readRecipe(name string) ([]byte, error) {
+	b, err := recipes.ReadFile("machines/" + name)
+	dir, ownErr := ownRecipes()
+	if ownErr != nil || dir == "" {
+		return b, errors.Join(err, ownErr)
+	}
+	own, ownErr := os.ReadFile(filepath.Join(dir, name))
+	if err == nil && ownErr == nil {
+		return nil, fmt.Errorf("%s has the name of one that niwa has, rename it", filepath.Join(dir, name))
+	}
+	if err == nil {
+		return b, nil
+	}
+	return own, ownErr
+}
+
+func (m machine) recipe() (r recipe, err error) {
+	file := string(m) + ".sh"
+	if m.windows() {
+		file = string(m) + ".ps1"
+	}
+	b, err := readRecipe(file)
+	if errors.Is(err, fs.ErrNotExist) {
 		return r, fmt.Errorf("no machine named %s, see: niwa machines", m)
+	}
+	if err != nil {
+		return r, err
 	}
 	r.script = string(b)
 	header := func(name string) string {
@@ -125,7 +163,7 @@ cpus: 4
 memory: 4GiB
 disk: 32GiB
 user: {name: lab, home: /home/lab}
-video: {display: vnc}
+video: {display: none}
 `
 
 // create builds the machine once and saves it, booted, as "base".
@@ -141,8 +179,14 @@ func (m machine) create() error {
 	if strings.Contains(r.image, "://") {
 		image = "images: [{location: " + r.image + "}]"
 	}
-	config, limit, options := fmt.Sprintf(template, image), "10m", ""
-	root := "sudo env NIWA_DEBIAN_MIRROR=" + quote(os.Getenv("NIWA_DEBIAN_MIRROR")) + " bash -eu"
+	config, limit, options := fmt.Sprintf(template, image), "10m", m.screenOptions()
+	root := "sudo env"
+	for _, v := range os.Environ() { // a script can have its own options
+		if strings.HasPrefix(v, "NIWA_") {
+			root += " " + quote(v)
+		}
+	}
+	root += " bash -eu"
 	if m.windows() {
 		if r.image, err = filepath.Abs(os.Getenv("NIWA_WINDOWS_ISO")); err != nil {
 			return err
@@ -169,7 +213,7 @@ func (m machine) create() error {
 	for _, p := range append(slices.Clone(r.parts), "") {
 		name, script := string(m), r.script
 		if p != "" {
-			b, err := recipes.ReadFile("machines/parts/" + p + ".sh")
+			b, err := readRecipe("parts/" + p + ".sh")
 			if err != nil {
 				return err
 			}
@@ -196,8 +240,25 @@ func (m machine) create() error {
 			return fmt.Errorf("the desktop never came up, look with: niwa shot %s", m)
 		}
 		time.Sleep(settle)
+		if m.windows() {
+			if err := m.monitors("1"); err != nil {
+				return err
+			}
+		}
 	}
 	return m.save("base")
+}
+
+// begin makes sure that the machine is there and runs. A stopped one starts
+// from its saved state, and a running one stays as it is.
+func (m machine) begin() error {
+	if !m.exists() {
+		return m.create()
+	}
+	if m.running() {
+		return nil
+	}
+	return m.reset("base")
 }
 
 // save keeps the machine as it is now, and restarts QEMU. On a Mac, QEMU 11.2
@@ -332,41 +393,28 @@ func (m machine) shell() error {
 	return c.Run()
 }
 
-func (m machine) shot(file string) error {
-	if filepath.Ext(file) != ".png" {
-		return errors.New("a screenshot's name ends in .png")
-	}
-	return m.lima("screenshot", string(m), "--output", file)
-}
-
-// size is the screen's size in pixels, which is what click counts in.
-func (m machine) size() (w, h int, err error) {
-	dir, err := os.MkdirTemp("", "niwa")
-	if err != nil {
-		return 0, 0, err
-	}
-	defer os.RemoveAll(dir)
-	file := filepath.Join(dir, "shot.png")
-	if err := m.shot(file); err != nil {
-		return 0, 0, err
-	}
-	f, err := os.Open(file)
-	if err != nil {
-		return 0, 0, err
-	}
-	defer f.Close()
-	c, err := png.DecodeConfig(f)
-	return c.Width, c.Height, err
-}
-
 func listRecipes() error {
 	files, err := fs.Glob(recipes, "machines/*.*")
-	for _, f := range files {
-		b, _ := recipes.ReadFile(f)
-		first, _, _ := strings.Cut(string(b), "\n")
-		fmt.Printf("%-10s %s\n", strings.TrimSuffix(filepath.Base(f), filepath.Ext(f)), strings.TrimPrefix(first, "# "))
+	if err != nil {
+		return err
 	}
-	return err
+	dir, err := ownRecipes()
+	if err != nil {
+		return err
+	}
+	if dir != "" {
+		own, _ := filepath.Glob(filepath.Join(dir, "*.sh"))
+		files = append(files, own...)
+	}
+	for _, f := range files {
+		b, err := readRecipe(filepath.Base(f))
+		if err != nil {
+			return err
+		}
+		first, _, _ := strings.Cut(string(b), "\n")
+		fmt.Printf("%-16s %s\n", strings.TrimSuffix(filepath.Base(f), filepath.Ext(f)), strings.TrimPrefix(first, "# "))
+	}
+	return nil
 }
 
 func listMachines() error {

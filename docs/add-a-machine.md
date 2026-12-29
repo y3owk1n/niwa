@@ -1,53 +1,81 @@
 # Add a machine
 
-A Linux machine is one script in `machines/`. The name of the file is the name of the
-machine. niwa runs the script as root on a new image.
+A Linux machine is one script. The name of the file is the name of the machine.
+niwa runs the script as root on a new image. You can keep the script in the repo of
+your tool, so you do not have to change niwa.
 
-## Add a machine without a desktop
+## Add a machine to your tool
 
-1. Create `machines/debian.sh`.
+1. Name a folder for the scripts in `niwa.toml`.
+
+	```toml
+	recipes = "machines"
+	```
+
+2. Create `machines/hello-rocky.sh`.
 
 	```sh
-	# Plain Debian 13, no desktop.
-	# image: debian-13
+	# Rocky Linux 10 with what hello needs.
+	# image: rocky-10
 	# parts: linux
-	apt-get update -qq
-	apt-get install -y -qq jq
+	dnf install -y -q jq
 	```
 
 	The first line is the description that `niwa machines` prints. The
-	[script headers](reference.md#script-headers) set the rest.
-
-2. Build niwa again, because the scripts are compiled into it.
-
-	```sh
-	go build -o bin/niwa .
-	```
+	[script headers](reference.md#script-headers) set the rest. `# parts:` can name
+	the parts that niwa has, and scripts in your own `machines/parts` folder.
 
 3. Build the machine.
 
 	```sh
-	niwa create debian
+	niwa create hello-rocky
 	```
 
-When a script fails, `niwa create` prints the end of its output. Fix the script,
-build niwa again, run `niwa delete debian`, and repeat step 3.
+All your tools share their machines, so start the name with the name of your tool.
+niwa refuses a script that has the name of one of its own machines.
+
+When a script fails, `niwa create` prints the end of its output. Fix the script, run
+`niwa delete hello-rocky`, and repeat step 3.
 
 ## Add a machine with a desktop
 
-Start from `machines/kde.sh` for a full desktop, or from `machines/hyprland.sh`
-for a compositor that starts from a terminal login. The script must do these
-things:
+Start from the script of a similar machine in niwa's
+[`machines`](../machines) folder: `kde.sh` for a full desktop, `labwc.sh` for a
+small Wayland compositor, or `i3.sh` for an X11 window manager. The script must
+do these things:
 
-1. Add the header `# desktop: yes`, so that niwa waits for the desktop.
+1. Add the header `# desktop: yes`, so that niwa waits for the desktop, and the
+   part `desktop`.
 2. Log the user `lab` in without a password prompt.
 3. Turn off the lock screen and any welcome window.
 4. Run `niwa-session` once the desktop is up. On a desktop that reads
    `/etc/xdg/autostart`, add `autostart` to `# parts:` instead.
+5. Write `/etc/niwa/screen`, which sets the size and scale of a monitor. Its
+   arguments are the width, the height, the scale, and the name of the monitor,
+   which is `Virtual-1` or `Virtual-2`. The parts `wayland` and `x11` have one that
+   works for most compositors and window managers.
 
-If the desktop needs a command at each login, such as one that sets the screen
-size, write it to `/etc/niwa/start` and make that file executable.
-`niwa-session` runs it.
+These parts do most of that work:
+
+| Part | What it does |
+| --- | --- |
+| `linux` | What every machine needs |
+| `fedora`, `debian`, `opensuse` | The package manager. `debian` is for Ubuntu too. |
+| `desktop` | The second monitor, and a browser without a welcome page |
+| `desktop-fedora`, `desktop-debian`, `desktop-opensuse` | Browsers, fonts, and libraries |
+| `tty` | Logs in on the console and starts the desktop that `/etc/niwa/desktop` names |
+| `wayland`, `x11` | Sets up the session of a compositor or a window manager |
+| `sway` | The configuration of Sway |
+| `autostart` | Runs `niwa-session` on a full desktop |
+
+If the desktop needs a command at each login, write it to `/etc/niwa/start` and
+make that file executable. `niwa-session` runs it.
 
 If `niwa create` says that the desktop never came up, run `niwa shot` with the
 name of the machine to see the screen.
+
+## Add a machine to niwa
+
+To give a machine to every user of niwa, put the script in the `machines` folder of
+the niwa repo. The scripts are compiled into niwa, so build it again with
+`go build -o bin/niwa .` after each change.

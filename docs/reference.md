@@ -8,6 +8,7 @@ and assume.
 | Command | Detail |
 | --- | --- |
 | `niwa check` | Runs up to three machines at the same time, and the checks on one machine in alphabetical order. An argument that is not the name of a check is the name of a machine. Builds a missing machine. Exits with 1 when a check fails. |
+| `niwa start` | Starts from the saved state. It does nothing to a machine that already runs, and it needs no `niwa.toml`. |
 | `niwa up` | Builds a missing machine, as `niwa check` does. |
 | `niwa push` | Copies `files` again. It does not run `build`. |
 | `niwa down` | Turns the machine off at once. Only saved states remain. |
@@ -16,6 +17,10 @@ and assume.
 | `niwa type` | Types the characters of a US keyboard. |
 | `niwa key` | Takes `escape`, `enter`, `space`, `tab`, `shift`, `ctrl`, `alt`, `super`, letters, digits, and the other [QEMU key names](https://www.qemu.org/docs/master/interop/qemu-qmp-ref.html). |
 | `niwa shot` | Saves to `MACHINE.png` when you name no file. The name must end in `.png`. |
+| `niwa find` | Prints the smallest box around every pixel that has exactly this colour. Fails when there is none. |
+| `niwa view` | Opens the first monitor in the Screen Sharing app of the Mac. |
+| `niwa monitors` | Without a number, prints `X Y WIDTH HEIGHT SCALE` of each monitor. The first four are in the units of the desktop. The scale is the number of screenshot pixels in one unit. |
+| `niwa screen` | Sets a scale of 1 when you name none. Does not work on Windows. |
 
 `create`, `up`, `down`, `delete`, and `check` wait while another niwa process
 uses the same machine.
@@ -28,10 +33,11 @@ key is an error.
 | Key | Meaning |
 | --- | --- |
 | `name` | The name of the tool, without spaces, slashes, or quotes. Required. |
-| `build` | Bash commands that run on the Mac, in the folder of `niwa.toml`. |
+| `build` | Bash commands that run on the Mac, in the folder of `niwa.toml`, with `niwa` on `PATH`. |
 | `files` | Files and folders to copy to `/opt/NAME` on the machine, or to `C:\opt\NAME` on Windows. Environment variables are expanded. |
 | `prepare` | An executable that runs once on each machine. niwa saves the result. |
 | `checks` | A folder. Each executable in it is a check. |
+| `recipes` | A folder with [machines of your own](add-a-machine.md). |
 | `machines` | The machines that `niwa check` uses when you name none. |
 
 ## Checks and `prepare`
@@ -45,17 +51,18 @@ prints the output only on failure.
 - Commands run as the user `lab`, in `/tmp` on Linux and in `C:\Users\lab` on
   Windows. `sudo` needs no password.
 - Every folder in `/opt`, or in `C:\opt` on Windows, is on `PATH`.
+- On a desktop machine, `firefox` is a browser that opens without a welcome page.
 - On a desktop machine, commands have the environment of the desktop session.
 
 ## Script headers
 
-A Linux script in `machines/` starts with comments that niwa reads. The Windows
+A machine script starts with comments that niwa reads. The Windows
 script does not use them.
 
 | Header | Meaning |
 | --- | --- |
 | `# image:` | A Lima image, such as `fedora-44`, or the URL of a disk image. The [Lima templates](https://github.com/lima-vm/lima/tree/v2.3.2/templates/_images) list the names. |
-| `# parts:` | Scripts from `machines/parts/` to run first, separated by spaces. |
+| `# parts:` | Scripts from the `parts` folder to run first, separated by spaces. |
 | `# desktop: yes` | Wait up to 90 seconds for the desktop before saving the machine. |
 
 ## Environment variables
@@ -64,7 +71,12 @@ script does not use them.
 | --- | --- |
 | `NIWA_HOME` | The folder for the machines. The default is `~/.niwa`. |
 | `NIWA_WINDOWS_ISO` | The Windows installer that `niwa create windows` uses. |
-| `NIWA_DEBIAN_MIRROR` | The Debian server that `niwa create hyprland` uses, such as `http://mirror.sg.gs/debian`. |
+| `NIWA_DEBIAN_MIRROR` | The server for the Debian machines, such as `http://mirror.sg.gs/debian`. |
+| `NIWA_UBUNTU_MIRROR` | The server for the Ubuntu machines, such as `http://mirror.sg.gs/ubuntu-ports`. |
+| `NIWA_OPENSUSE_MIRROR` | The server for the openSUSE machines, such as `http://downloadcontent.opensuse.org`. |
+
+`niwa create` passes every variable whose name starts with `NIWA_` to the machine
+script.
 
 ## Files
 

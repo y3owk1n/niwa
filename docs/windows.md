@@ -56,6 +56,9 @@ machines = ["fedora", "windows"]
 - **A second app gets its own log.** When an earlier app still writes to
   `C:\Users\lab\app.log`, the next one writes to `app-NUMBER.log` in the same
   folder.
-- **The screen is 1920 by 1080 pixels, at 100% scale.**
+- **The screen is 1920 by 1080 pixels, at 100% scale.** `niwa screen` cannot change
+  it.
+- **A click on the second monitor comes from a program.** On the first one, and on
+  Linux, it comes from the machine's mouse. A tool can tell the two apart.
 - **Windows Update is off**, because its downloads would start again after every
   reset.
