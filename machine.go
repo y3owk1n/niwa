@@ -243,8 +243,8 @@ func (m machine) tags() []string {
 func (m machine) reset(tag string) error {
 	var err error
 	if m.windows() && !m.running() {
-		// Windows stops at a repair screen when it boots after a few power cuts,
-		// so load the state without a boot.
+		// The disk lost power when the machine stopped. Loading the state needs no
+		// boot from it, and is faster.
 		err = m.limaQEMU(windowsScreen+" -loadvm "+quote(tag), "start", "--timeout", "2m", string(m))
 	} else if err = m.start(); err == nil {
 		err = m.lima("snapshot", "apply", string(m), "--tag", tag)

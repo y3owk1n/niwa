@@ -30,7 +30,7 @@ video: {display: vnc}
 // Without this the installer stops for minutes at a time while it reads its
 // disc, because QEMU's USB controller loses interrupts. It is only for the
 // install, because with it QEMU 11.2 crashes when it loads a saved state.
-const windowsInstall = "-global qemu-xhci.msi=off -global qemu-xhci.msix=off"
+const windowsInstall = windowsScreen + " -global qemu-xhci.msi=off -global qemu-xhci.msix=off"
 
 // The screen that Lima gives Windows has 800 by 600 pixels.
 const windowsScreen = "-device virtio-gpu-pci,xres=1920,yres=1080"
