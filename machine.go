@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -58,10 +59,38 @@ func (m machine) limaQEMU(options string, args ...string) error {
 		c.Env = append(c.Env, "QEMU_SYSTEM_AARCH64=qemu-system-aarch64 "+options)
 	}
 	out, err := c.CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("limactl %s: %w\n%s", strings.Join(args, " "), err, tail(out, 15))
+	if err == nil {
+		return nil
 	}
-	return nil
+	err = fmt.Errorf("limactl %s: %w\n%s", strings.Join(args, " "), err, tail(out, 15))
+	if options != "" {
+		err = fmt.Errorf("%w%s", err, m.qemuSaid())
+	}
+	return err
+}
+
+// qemuSaid is why the last start failed. Lima keeps what QEMU wrote, and its own last
+// words, in a log only. Those words can come a moment after limactl ends.
+func (m machine) qemuSaid() (lines string) {
+	for range 20 {
+		b, _ := os.ReadFile(filepath.Join(m.dir(), "ha.stderr.log"))
+		lines = ""
+		for line := range bytes.Lines(b) {
+			var l struct{ Level, Msg string }
+			if json.Unmarshal(line, &l) != nil {
+				continue
+			}
+			said, ok := strings.CutPrefix(l.Msg, "qemu[stderr]: ")
+			if ok || l.Level == "fatal" {
+				lines += "\n" + said
+			}
+			if l.Level == "fatal" {
+				return lines
+			}
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	return lines
 }
 
 // known returns an error for a name that no machine has.
