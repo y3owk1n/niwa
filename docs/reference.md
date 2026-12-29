@@ -7,20 +7,21 @@ covers what the commands read, write, and assume.
 
 | Command | Detail |
 | --- | --- |
-| `niwa check` | Runs up to three machines at the same time, and the checks on one machine in alphabetical order. An argument that is not the name of a check is the name of a machine. Builds a missing machine. Exits with 1 when a check fails, and saves what it left in `~/.niwa/failed`. With more than three machines, turns off each one that it started. |
-| `niwa create` | Builds a machine again when its last build did not finish. |
+| `niwa check` | Runs up to three machines at the same time, and the checks on one machine in alphabetical order. An argument that is not the name of a check is the name of a machine. Builds a missing machine. Exits with 1 when a check fails, and saves what it left in `~/.niwa/failed`. With more than three machines, turns off each one that it started. `--times 5` runs each check five times, to find one that fails sometimes. |
+| `niwa create` | Builds a machine again when its last build did not finish, or when you add `--again`. Turns each one off when you name several. |
+| `niwa list` | Prints the name, the state, and the size on disk. Says when a machine should be built again, because its script or QEMU changed. |
 | `niwa start` | Starts from the saved state. It does nothing to a machine that already runs, and it needs no `niwa.toml`. |
 | `niwa up` | Builds a missing machine, as `niwa check` does. |
 | `niwa push` | Copies `files` again. It does not run `build`. |
-| `niwa down` | Turns the machine off at once. Only saved states remain. |
-| `niwa run` | Exits with the exit code of the command. |
+| `niwa down` | Turns the machine off at once. Only saved states remain. `--all` turns off every machine that no other niwa uses. |
+| `niwa run` | Exits with the exit code of the command. `--wait 10`, before the name of the machine, repeats the command for 10 seconds until it succeeds. The command then gets no input, and niwa prints only its last output. |
 | `niwa app` | Writes the output of the program to `/tmp/app.log` on the machine, or to `C:\Users\lab\app.log` on Windows. |
 | `niwa type` | Types the characters of a US keyboard. |
 | `niwa key` | Takes `escape`, `enter`, `space`, `tab`, `shift`, `ctrl`, `alt`, `super`, letters, digits, and the other [QEMU key names](https://www.qemu.org/docs/master/interop/qemu-qmp-ref.html). |
 | `niwa click` | Clicks with the left button, unless `right`, `middle`, or `double` follows the pixel. |
 | `niwa drag` | Holds the left button, and moves in ten steps. |
 | `niwa scroll` | Turns the wheel by one step when you name no number. |
-| `niwa shot` | Saves to `MACHINE.png` when you name no file. The name must end in `.png`. |
+| `niwa shot` | Saves to `MACHINE.png` when you name no file. The name must end in `.png`. With `--wait 10`, first waits up to 10 seconds until nothing changes for half a second. A cursor that blinks counts as a change, and niwa then saves the screenshot and fails. |
 | `niwa find` | Prints the smallest box around every pixel that has exactly this colour. Fails when there is none. With `--wait 10`, tries for 10 seconds until the box is there and stands still. |
 | `niwa view` | Opens the first monitor in the Screen Sharing app of the Mac. |
 | `niwa monitors` | Without a number, prints `X Y WIDTH HEIGHT SCALE` of each monitor. The first four are in the units of the desktop. The scale is the number of screenshot pixels in one unit. |
@@ -29,8 +30,8 @@ covers what the commands read, write, and assume.
 `click`, `move`, `drag`, `shot`, `find`, and `screen` use the first monitor, unless
 you add `--monitor 2`.
 
-`create`, `start`, `up`, `down`, `delete`, and `check` wait while another niwa
-process uses the same machine.
+`create`, `start`, `down`, and `delete` take several machines. Together with `up` and
+`check`, they wait while another niwa process uses the same machine.
 
 ## `niwa.toml`
 

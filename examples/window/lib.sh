@@ -19,8 +19,7 @@ middle() { # COLOUR MONITOR...
     done
     sleep 0.3
   done
-  for on in "$@"; do niwa shot "$m" "build/$m-$on.png" --monitor "$on" >/dev/null; done
-  echo "$colour is not on the screen, see build/$m-*.png" >&2; return 1
+  echo "$colour is not on the screen" >&2; return 1
 }
 # Clicks the button and waits until it is green. The click below the button gives
 # the window focus first, which can move it.

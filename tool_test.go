@@ -58,6 +58,32 @@ func TestCheckReportsTypo(t *testing.T) {
 	}
 }
 
+// A command for several machines stops at a wrong name before it touches one.
+func TestCommandsReportMistakes(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("NIWA_HOME", home)
+	t.Setenv("PATH", "/usr/bin:/bin") // no limactl
+	for name, c := range map[string]struct {
+		args []string
+		want string
+	}{
+		"unknown machine":     {[]string{"delete", "fedora", "fedoro"}, "no machine named fedoro"},
+		"no machine":          {[]string{"down"}, "usage: niwa down MACHINE..."},
+		"all and a machine":   {[]string{"down", "--all", "fedora"}, "takes no machine"},
+		"wait is negative":    {[]string{"find", "--wait", "-1", "fedora", "ff00ff"}, "--wait is"},
+		"check runs no times": {[]string{"check", "--times", "0"}, "--times is"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := run(c.args); err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("got %v, want an error with %q", err, c.want)
+			}
+			if files, err := os.ReadDir(home); err != nil || len(files) > 0 {
+				t.Fatalf("niwa left %v in its folder, %v", files, err)
+			}
+		})
+	}
+}
+
 // Windows cannot do two things that Linux can, and niwa says so before it
 // touches the machine.
 func TestWindowsReportsMistakes(t *testing.T) {

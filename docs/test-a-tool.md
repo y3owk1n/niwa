@@ -70,8 +70,8 @@ commands in a check:
   unusual colour to find out where it is.
 
 An app needs time to open. `niwa find "$1" ff00ff --wait 10` waits until the colour is
-there and stands still. Repeat any other query until it succeeds, as `start_neru`
-does in [the Neru example](../examples/neru/lib.sh).
+there and stands still, `niwa shot "$1" build/hello.png --wait 10` until the whole
+screen does, and `niwa run --wait 10 "$1" hello status` until the command succeeds.
 
 [`examples/window`](../examples/window) clicks a button in a browser this way.
 
@@ -166,4 +166,7 @@ output of the last `niwa app`. To look closer:
 
 3. To start again from a clean machine that has the tool, run `niwa up fedora`.
 
-4. When you finish, run `niwa down fedora` to free the memory.
+4. When a check fails only sometimes, run it more often with
+   `niwa check greets fedora --times 10`.
+
+5. When you finish, run `niwa down --all` to free the memory.

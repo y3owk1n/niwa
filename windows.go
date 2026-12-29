@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -102,11 +103,13 @@ const windowsScreen = "-device virtio-gpu-pci,id=gpu0,xres=1920,yres=1080,addr=0
 const windowsSession = `call C:\niwa\env.cmd ssh-pkcs11-helper.exe & `
 
 // inWindowsSession makes ssh use the server that runs inside the desktop
-// session. The connection goes through Lima's server, which has a known key.
+// session. The connection goes through Lima's server, which has a known key. It
+// stays open for the next command, so its proxy must not hold on to the output of
+// this one, or whoever reads that waits forever.
 func (m machine) inWindowsSession() []string {
 	return []string{
-		"-o", "ProxyCommand=ssh -F " + quote(filepath.Join(m.dir(), "ssh.config")) + " -W 127.0.0.1:2222 lima-" + string(m),
-		"-o", "ControlPath=none", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR",
+		"-o", "ProxyCommand=ssh -F " + quote(filepath.Join(m.dir(), "ssh.config")) + " -W 127.0.0.1:2222 lima-" + string(m) + " 2>/dev/null",
+		"-o", `ControlPath="` + filepath.Join(m.dir(), "desktop.sock") + `"`, "-o", "ControlMaster=auto", "-o", "ControlPersist=yes", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR",
 	}
 }
 
@@ -145,24 +148,42 @@ func windowsCommand(args []string) (string, error) {
 }
 
 // windowsApp starts a program that outlives the SSH connection. Windows ends
-// everything else that the connection started.
-func windowsApp(args []string) (string, error) {
-	command, err := windowsCommand(args)
+// everything else that the connection started. The script comes on the input of
+// the command. PowerShell can do the same, but takes seconds longer to start.
+func windowsApp(args []string) (command, script string, err error) {
+	program, err := windowsCommand(args)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
-	script := `$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
-$log = 'C:\Users\lab\app.log'
-Remove-Item $log -ErrorAction SilentlyContinue
-if (Test-Path $log) { $log = "C:\Users\lab\app-$PID.log" } # another program has it open
-$hidden = New-CimInstance -ClientOnly Win32_ProcessStartup -Property @{ShowWindow = [uint16]0}
-$r = Invoke-CimMethod Win32_Process -MethodName Create -Arguments @{
-	CommandLine = 'cmd /c (' + '` + strings.ReplaceAll(command, "'", "''") + `' + ') > ' + $log + ' 2>&1'
-	CurrentDirectory = 'C:\Users\lab'
-	ProcessStartupInformation = $hidden
+	file := `C:\Users\lab\AppData\Local\Temp\niwa-` + rand.Text() + ".js"
+	return windowsSession + "more > " + file + " & cscript //nologo " + file, "var command = " + jscriptString(program) + windowsAppScript, nil
 }
-exit $r.ReturnValue`
-	return powershellCommand(script), nil
+
+const windowsAppScript = `;
+var files = new ActiveXObject("Scripting.FileSystemObject"), log = "C:\\Users\\lab\\app.log";
+files.DeleteFile(WScript.ScriptFullName);
+try { files.DeleteFile(log) } catch (e) {}
+if (files.FileExists(log)) log = "C:\\Users\\lab\\app-" + new Date().getTime() + ".log"; // another program has it open
+var wmi = GetObject("winmgmts:root\\cimv2"), hidden = wmi.Get("Win32_ProcessStartup").SpawnInstance_();
+hidden.ShowWindow = 0;
+var process = wmi.Get("Win32_Process"), start = process.Methods_("Create").InParameters.SpawnInstance_();
+start.CommandLine = "cmd /c (" + command + ") > " + log + " 2>&1";
+start.CurrentDirectory = "C:\\Users\\lab";
+start.ProcessStartupInformation = hidden;
+WScript.Quit(process.ExecMethod_("Create", start).ReturnValue);
+`
+
+// jscriptString writes a string for a script in any encoding.
+func jscriptString(s string) string {
+	var b strings.Builder
+	for _, u := range utf16.Encode([]rune(s)) {
+		if u < ' ' || u > '~' || u == '"' || u == '\\' {
+			fmt.Fprintf(&b, `\u%04x`, u)
+		} else {
+			b.WriteByte(byte(u))
+		}
+	}
+	return `"` + b.String() + `"`
 }
 
 func powershellCommand(script string) string {

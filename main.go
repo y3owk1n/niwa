@@ -4,6 +4,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"slices"
@@ -46,7 +47,8 @@ func commands() *cobra.Command {
 		}
 		root.AddCommand(commands...)
 	}
-	var monitor, wait int
+	var monitor, wait, times int
+	var again, all bool
 	// onMonitor adds --monitor to a command.
 	onMonitor := func(c *cobra.Command) *cobra.Command {
 		c.Flags().IntVar(&monitor, "monitor", 1, "the monitor, 1 or 2")
@@ -58,29 +60,70 @@ func commands() *cobra.Command {
 		}
 		return c
 	}
-	find := onMonitor(onMachine("find MACHINE RRGGBB", "Print where a colour is on the screen, as X Y WIDTH HEIGHT", func(m machine, args []string) error {
-		if wait < 0 {
-			return errors.New("--wait is a number of seconds")
+	// waiting adds --wait to a command.
+	waiting := func(c *cobra.Command, until string) *cobra.Command {
+		c.Flags().IntVar(&wait, "wait", 0, "seconds to wait until "+until)
+		do := c.RunE
+		c.RunE = func(c *cobra.Command, args []string) error {
+			if wait < 0 {
+				return errors.New("--wait is a number of seconds")
+			}
+			return do(c, args)
 		}
-		return m.find(monitor, args[0], time.Duration(wait)*time.Second)
-	}))
-	find.Flags().IntVar(&wait, "wait", 0, "seconds to wait until the colour is there and stands still")
+		return c
+	}
+	limit := func() time.Duration { return time.Duration(wait) * time.Second }
+
+	several := false
+	create := locked("create MACHINE...", "Build machines, one after another", func(m machine) error {
+		if err := m.create(again); err != nil || !several {
+			return err
+		}
+		return m.discard() // all of them left on would fill the memory
+	})
+	create.PreRun = func(_ *cobra.Command, args []string) { several = len(args) > 1 }
+	create.Flags().BoolVar(&again, "again", false, "delete a machine that exists first")
+	down := locked("down MACHINE...", "Stop machines, and drop what changed since they were saved", machine.discard)
+	down.Flags().BoolVar(&all, "all", false, "stop every machine that no other niwa uses")
+	named, downNamed := down.Args, down.RunE
+	down.Args = func(c *cobra.Command, args []string) error {
+		if !all {
+			return named(c, args)
+		}
+		if len(args) > 0 {
+			return errors.New("--all takes no machine")
+		}
+		return nil
+	}
+	down.RunE = func(c *cobra.Command, args []string) error {
+		if all {
+			return downAll()
+		}
+		return downNamed(c, args)
+	}
+	checks := &cobra.Command{
+		Use:               "check [CHECK...] [MACHINE...]",
+		Short:             "Run the tool's checks, each on a freshly reset machine",
+		ValidArgsFunction: completeCheck,
+		RunE: func(_ *cobra.Command, args []string) error {
+			if times < 1 {
+				return errors.New("--times is a number from 1")
+			}
+			return check(args, times)
+		},
+	}
+	checks.Flags().IntVar(&times, "times", 1, "how often to run each check, to find one that fails sometimes")
 
 	group("Machines",
 		&cobra.Command{Use: "machines", Short: "List the machines that niwa can build", Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error { return listRecipes() }},
-		locked("create MACHINE", "Build a machine, once", machine.create),
-		locked("start MACHINE", "Start a machine that is stopped, and build it if it is missing", machine.begin),
+		create,
+		locked("start MACHINE...", "Start machines that are stopped, and build the missing ones", machine.begin),
 		&cobra.Command{Use: "list", Short: "List what is built, and what is running", Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error { return listMachines() }},
-		locked("down MACHINE", "Stop a machine, and drop what changed since it was saved", machine.discard),
-		locked("delete MACHINE", "Delete a machine", machine.delete),
+		down,
+		locked("delete MACHINE...", "Delete machines", machine.delete),
 	)
 	group("Your tool",
-		&cobra.Command{
-			Use:               "check [CHECK...] [MACHINE...]",
-			Short:             "Run the tool's checks, each on a freshly reset machine",
-			ValidArgsFunction: completeCheck,
-			RunE:              func(_ *cobra.Command, args []string) error { return check(args) },
-		},
+		checks,
 		locked("up MACHINE", "Build the tool, reset the machine, and copy the tool in", up),
 		onMachine("push MACHINE", "Copy the tool in again", func(m machine, _ []string) error {
 			t, err := loadTool()
@@ -91,7 +134,12 @@ func commands() *cobra.Command {
 		}),
 	)
 	group("The desktop",
-		verbatim(onMachine("run MACHINE COMMAND...", "Run a command in the desktop session", machine.run)),
+		waiting(verbatim(onMachine("run MACHINE COMMAND...", "Run a command in the desktop session", func(m machine, args []string) error {
+			if wait > 0 {
+				return m.runUntil(args, limit())
+			}
+			return m.run(args)
+		})), "the command succeeds, and to show only its last output"),
 		verbatim(onMachine("app MACHINE PROGRAM...", "Start a program in the desktop session and leave it running", machine.app)),
 		onMachine("sh MACHINE", "Open a shell in the desktop session", func(m machine, _ []string) error { return m.shell() }),
 		verbatim(onMachine("type MACHINE TEXT...", "Type on the machine's keyboard", func(m machine, args []string) error {
@@ -135,15 +183,21 @@ func commands() *cobra.Command {
 			}
 			return m.scroll(args[0], steps[0])
 		}),
-		onMonitor(onMachine("shot MACHINE [FILE.png]", "Save a screenshot", func(m machine, args []string) error {
+		waiting(onMonitor(onMachine("shot MACHINE [FILE.png]", "Save a screenshot", func(m machine, args []string) error {
 			file := append(args, string(m)+".png")[0]
+			var moving error
+			if wait > 0 {
+				moving = m.still(monitor, limit())
+			}
 			if err := m.shot(monitor, file); err != nil {
 				return err
 			}
 			fmt.Println(file)
-			return nil
-		})),
-		find,
+			return moving
+		})), "nothing on the screen changes for half a second"),
+		waiting(onMonitor(onMachine("find MACHINE RRGGBB", "Print where a colour is on the screen, as X Y WIDTH HEIGHT", func(m machine, args []string) error {
+			return m.find(monitor, args[0], limit())
+		})), "the colour is there and stands still"),
 		onMachine("view MACHINE", "Watch and use the screen from the Mac", func(m machine, _ []string) error { return m.view() }),
 		onMachine("monitors MACHINE [1|2]", "Use one monitor or two, or list them", func(m machine, args []string) error {
 			if len(args) == 0 {
@@ -171,7 +225,7 @@ func onMachine(use, short string, do func(machine, []string) error) *cobra.Comma
 			least++
 		}
 		if strings.HasSuffix(w, "...") {
-			most = 1 << 20
+			most = math.MaxInt
 		}
 	}
 	return &cobra.Command{
@@ -184,7 +238,7 @@ func onMachine(use, short string, do func(machine, []string) error) *cobra.Comma
 			return nil
 		},
 		ValidArgsFunction: func(_ *cobra.Command, args []string, _ string) ([]string, cobra.ShellCompDirective) {
-			if len(args) > 0 {
+			if len(args) > 0 && words[0] != "MACHINE..." {
 				return nil, cobra.ShellCompDirectiveDefault
 			}
 			return completeMachines()
@@ -193,15 +247,32 @@ func onMachine(use, short string, do func(machine, []string) error) *cobra.Comma
 	}
 }
 
-// locked is a command that keeps other niwa processes off the machine.
+// locked is a command that keeps other niwa processes off the machines that it
+// names. When one of them fails, it still goes on to the next.
 func locked(use, short string, do func(machine) error) *cobra.Command {
-	return onMachine(use, short, func(m machine, _ []string) error {
-		unlock, err := m.lock()
-		if err != nil {
-			return err
+	return onMachine(use, short, func(m machine, more []string) error {
+		all := []machine{m}
+		for _, a := range more {
+			all = append(all, machine(a))
 		}
-		defer unlock()
-		return do(m)
+		for _, m := range all {
+			if err := m.known(); err != nil {
+				return err
+			}
+		}
+		one := func(m machine) error {
+			unlock, err := m.lock()
+			if err != nil {
+				return err
+			}
+			defer unlock()
+			return do(m)
+		}
+		var failed error
+		for _, m := range all {
+			failed = errors.Join(failed, one(m))
+		}
+		return failed
 	})
 }
 

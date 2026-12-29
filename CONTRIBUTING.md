@@ -21,8 +21,8 @@ folder. `just build` writes `bin/niwa`.
    builds niwa. CI runs the same command.
 2. Run `just e2e`. It builds the plain Fedora machine and tests a small tool on
    it. CI does not do this, because it runs on Linux.
-3. If you changed a desktop machine, run `niwa delete` and `niwa create` for it,
-   and look at the result with `niwa shot`.
+3. If you changed a desktop machine, run `niwa create --again` for it, and look at
+   the result with `niwa shot`.
 
 Your own machines live in `~/.niwa`. To keep a test away from them, set
 `NIWA_HOME` to another folder with a short path.
