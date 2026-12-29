@@ -8,7 +8,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -62,6 +64,54 @@ func loadTool() (*tool, error) {
 	}
 }
 
+const firstTool = `name = "%[1]s"
+# Runs on this computer. The machines are ARM64.
+# build = "CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o build/%[1]s ."
+# Copied to the machine, to a folder on its PATH.
+# files = ["build/%[1]s"]
+checks = "checks"
+machines = ["fedora"]
+`
+
+const firstCheck = `#!/bin/bash
+# Runs on this computer. $1 is the name of the machine.
+set -euo pipefail
+out=$(niwa run "$1" uname) # run your tool here
+[ "$out" = Linux ] || { echo "want Linux, got $out"; exit 1; }
+`
+
+// initTool writes a niwa.toml and a check that passes, and replaces no file.
+func initTool() error {
+	dir, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	name := regexp.MustCompile(`[^A-Za-z0-9._-]+`).ReplaceAllString(filepath.Base(dir), "-")
+	files := []struct {
+		path, text string
+		mode       os.FileMode
+	}{
+		{"niwa.toml", fmt.Sprintf(firstTool, name), 0o644},
+		{"checks/works", firstCheck, 0o755},
+	}
+	for _, f := range files {
+		if _, err := os.Lstat(f.path); err == nil {
+			return fmt.Errorf("%s exists", f.path)
+		}
+	}
+	if err := os.MkdirAll("checks", 0o755); err != nil {
+		return err
+	}
+	for _, f := range files {
+		if err := os.WriteFile(f.path, []byte(f.text), f.mode); err != nil {
+			return err
+		}
+		fmt.Println(f.path)
+	}
+	fmt.Fprintln(os.Stderr, "run the check with: niwa check")
+	return nil
+}
+
 // command runs something of the tool's on this computer, with niwa on PATH.
 func (t *tool) command(ctx context.Context, name string, args ...string) (*exec.Cmd, error) {
 	self, err := os.Executable()
@@ -93,8 +143,7 @@ func (t *tool) push(m machine) error {
 	if len(t.Files) == 0 {
 		return nil
 	}
-	pack := []string{"--no-xattrs", "-cf", "-"}
-	var names []string
+	var pack, names []string
 	for _, f := range t.Files {
 		path := os.ExpandEnv(f)
 		if !filepath.IsAbs(path) {
@@ -118,7 +167,15 @@ func (t *tool) push(m machine) error {
 		}
 		script += `) 2>nul & tar -xf - -C "` + dir + `"`
 	}
-	tar := exec.Command("tar", pack...)
+	if err := m.unpack(pack, script); err != nil {
+		return fmt.Errorf("copy %s to %s: %w", strings.Join(t.Files, ", "), m, err)
+	}
+	return nil
+}
+
+// unpack packs files with tar, and gives them to a script on the machine.
+func (m machine) unpack(files []string, script string) error {
+	tar := exec.Command("tar", append([]string{"--no-xattrs", "-cf", "-"}, files...)...)
 	tar.Env = append(os.Environ(), "COPYFILE_DISABLE=1")
 	tar.Stderr = os.Stderr
 	out, err := tar.StdoutPipe()
@@ -129,10 +186,7 @@ func (t *tool) push(m machine) error {
 		return err
 	}
 	err = m.ssh(script, out, os.Stderr, os.Stderr)
-	if err := errors.Join(err, tar.Wait()); err != nil {
-		return fmt.Errorf("copy %s to %s: %w", strings.Join(t.Files, ", "), m, err)
-	}
-	return nil
+	return errors.Join(err, tar.Wait())
 }
 
 // script runs one of the tool's executables on this computer, with the
@@ -177,6 +231,7 @@ func (t *tool) prepare(m machine) (tag string, err error) {
 	if err != nil || slices.Contains(tags, tag) {
 		return tag, err
 	}
+	fmt.Fprintf(os.Stderr, "%s: running %s\n", m, t.Prepare)
 	if err := t.fresh(m, "base"); err != nil {
 		return "", err
 	}
@@ -220,9 +275,45 @@ func up(m machine) error {
 	return nil
 }
 
-// atOnce is how many machines check uses at the same time. Each takes 4 GB of
-// memory, and Windows 8 GB.
-const atOnce = 3
+// A room holds the machines that run at the same time. All of them together get
+// half of this computer's memory, and there are never more than three.
+type room struct {
+	sync.Mutex
+	left        sync.Cond
+	size, taken int // GB
+	machines    int
+}
+
+func newRoom() *room {
+	r := &room{size: 16}
+	if out, err := exec.Command("sysctl", "-n", "hw.memsize").Output(); err == nil {
+		if bytes, err := strconv.Atoi(strings.TrimSpace(string(out))); err == nil {
+			r.size = bytes >> 30 / 2
+		}
+	}
+	r.left.L = r
+	return r
+}
+
+func (r *room) fits(gb int) bool { return r.machines < 3 && r.taken+gb <= r.size }
+
+// enter waits until the machine fits. One that never fits runs alone.
+func (r *room) enter(gb int) (leave func()) {
+	r.Lock()
+	defer r.Unlock()
+	for r.machines > 0 && !r.fits(gb) {
+		r.left.Wait()
+	}
+	r.machines++
+	r.taken += gb
+	return func() {
+		r.Lock()
+		defer r.Unlock()
+		r.machines--
+		r.taken -= gb
+		r.left.Broadcast()
+	}
+}
 
 // check runs every check on every machine, or the named ones. Machines run at
 // the same time. Each check starts from a freshly reset machine.
@@ -272,17 +363,20 @@ func check(args []string, times int) error {
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	failed := 0
-	slots := make(chan struct{}, atOnce)
+	room, total := newRoom(), 0
+	for _, name := range machines {
+		total += machine(name).memory()
+	}
+	crowded := len(machines) > 3 || total > room.size
 	for _, name := range machines {
 		wg.Go(func() {
-			slots <- struct{}{}
-			defer func() { <-slots }()
 			m, tag := machine(name), ""
+			defer room.enter(m.memory())()
 			unlock, broken := m.lock()
 			if broken == nil {
 				defer unlock()
 				// All of them left on would fill the memory.
-				if len(machines) > atOnce && !m.running() {
+				if crowded && !m.running() {
 					defer func() { _ = m.discard() }()
 				}
 			}
@@ -290,6 +384,11 @@ func check(args []string, times int) error {
 				start := time.Now()
 				if tag == "" && broken == nil {
 					tag, broken = t.prepare(m)
+				}
+				if broken == nil {
+					mu.Lock()
+					fmt.Fprintf(os.Stderr, "RUN   %-16s %s\n", name, c)
+					mu.Unlock()
 				}
 				err, out := broken, ""
 				if err == nil {

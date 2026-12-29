@@ -154,6 +154,14 @@ func readRecipe(name string) ([]byte, error) {
 	return own, ownErr
 }
 
+// header reads a comment such as "# image: fedora-44".
+func header(script, name string) string {
+	if f := regexp.MustCompile(`(?m)^# ` + name + `: (.*)$`).FindStringSubmatch(script); f != nil {
+		return f[1]
+	}
+	return ""
+}
+
 func (m machine) recipe() (r recipe, err error) {
 	file := string(m) + ".sh"
 	if m.windows() {
@@ -167,14 +175,16 @@ func (m machine) recipe() (r recipe, err error) {
 		return r, err
 	}
 	r.script = string(b)
-	header := func(name string) string {
-		if f := regexp.MustCompile(`(?m)^# ` + name + `: (.*)$`).FindStringSubmatch(r.script); f != nil {
-			return f[1]
-		}
-		return ""
-	}
-	r.image, r.parts, r.desktop = header("image"), strings.Fields(header("parts")), header("desktop") == "yes"
+	r.image, r.parts, r.desktop = header(r.script, "image"), strings.Fields(header(r.script, "parts")), header(r.script, "desktop") == "yes"
 	return r, nil
+}
+
+// memory is what the machine takes, in GB. The templates say the same.
+func (m machine) memory() int {
+	if m.windows() {
+		return 8
+	}
+	return 4
 }
 
 const template = `%s
@@ -245,6 +255,17 @@ func (m machine) create(again bool) error {
 	if err := m.limaQEMU(options, "start", "--timeout", limit, "--name", string(m), f.Name()); err != nil {
 		return err
 	}
+	var packages *cache
+	keep := func() {
+		if packages == nil {
+			return
+		}
+		if err := packages.keep(); err != nil { // the machine is fine without
+			fmt.Fprintf(os.Stderr, "%s: could not keep its packages for the next build: %v\n", m, err)
+		}
+		packages = nil
+	}
+	defer keep() // also when a script fails, because it will run again
 	for _, p := range append(slices.Clone(r.parts), "") {
 		name, script := string(m), r.script
 		if p != "" {
@@ -259,7 +280,15 @@ func (m machine) create(again bool) error {
 		if err := m.ssh(root, strings.NewReader(script), &log, &log); err != nil {
 			return fmt.Errorf("%s failed in %s: %w\n%s", m, name, err, tail(log.Bytes(), 20))
 		}
+		if folder := header(script, "cache"); folder != "" {
+			c := m.cache(r.image, folder)
+			if err := c.fill(); err != nil {
+				return err
+			}
+			packages = &c
+		}
 	}
+	keep()
 	if err := m.lima("stop", string(m)); err != nil {
 		return err
 	}
@@ -640,22 +669,9 @@ func listMachines() error {
 		if note != "" {
 			note = "  " + note + ", run: niwa create --again " + string(m)
 		}
-		fmt.Printf("%-16s %-8s %5.1f GB%s\n", m, state[m], float64(m.diskUse())/1e9, note)
+		fmt.Printf("%-16s %-8s %5.1f GB%s\n", m, state[m], float64(diskUse(m.dir()))/1e9, note)
 	}
 	return nil
-}
-
-// diskUse is the number of bytes that the machine and its saved states take.
-func (m machine) diskUse() (bytes int64) {
-	files, _ := os.ReadDir(m.dir())
-	for _, f := range files {
-		if i, err := f.Info(); err == nil {
-			if s, ok := i.Sys().(*syscall.Stat_t); ok {
-				bytes += s.Blocks * 512
-			}
-		}
-	}
-	return bytes
 }
 
 // downAll stops every machine that runs, except those that a niwa works on.

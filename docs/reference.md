@@ -7,13 +7,15 @@ covers what the commands read, write, and assume.
 
 | Command | Detail |
 | --- | --- |
-| `niwa check` | Runs up to three machines at the same time, and the checks on one machine in alphabetical order. An argument that is not the name of a check is the name of a machine. Builds a missing machine. Exits with 1 when a check fails, and saves what it left in `~/.niwa/failed`. With more than three machines, turns off each one that it started. `--times 5` runs each check five times, to find one that fails sometimes. |
+| `niwa check` | Runs up to three machines at the same time, in at most half of the memory of the Mac, and the checks on one machine in alphabetical order. An argument that is not the name of a check is the name of a machine. Builds a missing machine. Exits with 1 when a check fails, and saves what it left in `~/.niwa/failed`. When not all machines can run at the same time, turns off each one that it started. `--times 5` runs each check five times, to find one that fails sometimes. |
 | `niwa create` | Builds a machine again when its last build did not finish, or when you add `--again`. Turns each one off when you name several. |
 | `niwa list` | Prints the name, the state, and the size on disk. Says when a machine should be built again, because its script or QEMU changed. |
 | `niwa start` | Starts from the saved state. It does nothing to a machine that already runs, and it needs no `niwa.toml`. |
+| `niwa init` | Writes `niwa.toml` and `checks/works` in the current folder. When one of them exists, writes nothing and fails. |
 | `niwa up` | Builds a missing machine, as `niwa check` does. |
 | `niwa push` | Copies `files` again. It does not run `build`. |
 | `niwa down` | Turns the machine off at once. Only saved states remain. `--all` turns off every machine that no other niwa uses. |
+| `niwa clean` | Deletes the packages and images that were downloaded for a build, all but the start of the installer that a finished Windows machine keeps, and `~/.niwa/failed`. Machines and their saved states stay. The next build downloads again. Your own Lima machines share the images. |
 | `niwa run` | Exits with the exit code of the command. `--wait 10`, before the name of the machine, repeats the command for 10 seconds until it succeeds. The command then gets no input, and niwa prints only its last output. |
 | `niwa app` | Writes the output of the program to `/tmp/app.log` on the machine, or to `C:\Users\lab\app.log` on Windows. |
 | `niwa type` | Types the characters of a US keyboard. |
@@ -53,7 +55,8 @@ key is an error.
 
 Both run on the Mac, in the folder of `niwa.toml`, with `niwa` on `PATH`. The
 first argument is the name of the machine. Exit code 0 means success. niwa
-prints the output only on failure.
+prints the output only on failure. When a check starts, niwa prints a `RUN` line to
+stderr. Its result goes to stdout.
 
 ## On the machine
 
@@ -72,6 +75,7 @@ A machine script starts with comments that niwa reads. The Windows script uses o
 | --- | --- |
 | `# image:` | A Lima image, such as `fedora-44`, or the URL of a disk image. The [Lima templates](https://github.com/lima-vm/lima/tree/v2.3.2/templates/_images) list the names. |
 | `# parts:` | Scripts from the `parts` folder to run first, separated by spaces. |
+| `# cache:` | In a part, the folder where the package manager keeps its downloads. After the part, niwa fills it with the packages from earlier builds of the same image. |
 | `# desktop: yes` | Wait up to 90 seconds for the desktop before saving the machine. |
 
 ## Environment variables
@@ -93,5 +97,6 @@ script.
 | --- | --- |
 | `~/.niwa/lima` | The machines and their saved states |
 | `~/.niwa/locks` | One lock file for each machine |
+| `~/.niwa/cache/IMAGE` | The packages that builds downloaded, for the next build of the same image. niwa deletes each one after 30 days, and you can delete all of them. |
 | `~/.niwa/failed/NAME/MACHINE/CHECK` | A screenshot of each monitor and the output of the last `niwa app`, from the last time that this check failed |
 | `~/Library/Caches/lima` | The images that Lima downloaded |

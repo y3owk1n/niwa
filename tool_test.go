@@ -38,6 +38,31 @@ func TestCheckReportsMistakes(t *testing.T) {
 	}
 }
 
+// The files that init writes work as they are, and it never replaces one.
+func TestInit(t *testing.T) {
+	t.Setenv("NIWA_HOME", t.TempDir())
+	dir := filepath.Join(t.TempDir(), "my tool")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	if err := run([]string{"init"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"check", "typo"}); err == nil || !strings.Contains(err.Error(), "the checks are: works") {
+		t.Fatalf("got %v, want an error that lists the check", err)
+	}
+	if err := os.WriteFile("niwa.toml", []byte("mine"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"init"}); err == nil || !strings.Contains(err.Error(), "niwa.toml exists") {
+		t.Fatalf("got %v, want an error that names the file", err)
+	}
+	if b, err := os.ReadFile("niwa.toml"); err != nil || string(b) != "mine" {
+		t.Fatalf("init changed niwa.toml to %q, %v", b, err)
+	}
+}
+
 // A name that is neither a check nor a machine stops niwa before the build.
 func TestCheckReportsTypo(t *testing.T) {
 	t.Setenv("NIWA_HOME", t.TempDir())
@@ -81,6 +106,49 @@ func TestCommandsReportMistakes(t *testing.T) {
 				t.Fatalf("niwa left %v in its folder, %v", files, err)
 			}
 		})
+	}
+}
+
+// clean leaves the machines alone, and everything while another niwa works.
+func TestClean(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CACHE_HOME", "")
+	t.Setenv("NIWA_HOME", home)
+	keep := []string{"lima/windows/disk", "lima/windows/iso", "lima/half/disk", "lima/half/iso"}
+	drop := []string{"cache/fedora-44/a.rpm", "failed/x/fedora/greets/app.log"}
+	for _, f := range append([]string{"lima/windows/win-done-installation"}, append(keep, drop...)...) {
+		f = filepath.Join(home, f)
+		if err := errors.Join(os.MkdirAll(filepath.Dir(f), 0o755), os.WriteFile(f, make([]byte, 2<<20), 0o644)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	there := func(files []string, want bool) {
+		t.Helper()
+		for _, f := range files {
+			if _, err := os.Stat(filepath.Join(home, f)); (err == nil) != want {
+				t.Errorf("%s: there is %v, want %v", f, err == nil, want)
+			}
+		}
+	}
+	unlock, err := machine("fedora").lock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := run([]string{"clean"}); err == nil || !strings.Contains(err.Error(), "another niwa uses fedora") {
+		t.Fatalf("got %v, want an error that names the busy machine", err)
+	}
+	there(drop, true)
+	unlock()
+	if err := run([]string{"clean"}); err != nil {
+		t.Fatal(err)
+	}
+	there(drop, false)
+	there(keep, true)
+	for f, want := range map[string]int64{"lima/windows/disk": 2 << 20, "lima/windows/iso": 1 << 20, "lima/half/iso": 2 << 20} {
+		if i, err := os.Stat(filepath.Join(home, f)); err != nil || i.Size() != want {
+			t.Errorf("%s: got %v, %v, want %d bytes", f, i, err, want)
+		}
 	}
 }
 
