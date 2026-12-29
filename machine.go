@@ -177,6 +177,14 @@ func (m machine) recipe() (r recipe, err error) {
 	return r, nil
 }
 
+// memory is what the machine takes, in GB. The templates say the same.
+func (m machine) memory() int {
+	if m.windows() {
+		return 8
+	}
+	return 4
+}
+
 const template = `%s
 vmType: qemu
 plain: true
