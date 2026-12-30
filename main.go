@@ -67,7 +67,7 @@ func commands() *cobra.Command {
 		root.AddCommand(commands...)
 	}
 	var monitor, wait, times int
-	var again, all, failed bool
+	var again, old, all, failed bool
 	var text string
 	// onMonitor adds --monitor to a command.
 	onMonitor := func(c *cobra.Command) *cobra.Command {
@@ -122,6 +122,33 @@ func commands() *cobra.Command {
 	})
 	create.PreRun = func(_ *cobra.Command, args []string) { several = len(args) > 1 }
 	create.Flags().BoolVar(&again, "again", false, "delete a machine that exists first")
+	create.Flags().BoolVar(&old, "outdated", false, "build all machines again whose script changed or whose build did not finish")
+	createArgs, createNamed := create.Args, create.RunE
+	create.Args = func(c *cobra.Command, args []string) error {
+		if !old {
+			return createArgs(c, args)
+		}
+		if len(args) > 0 {
+			return errors.New("--outdated takes no machine")
+		}
+		return nil
+	}
+	create.RunE = func(c *cobra.Command, args []string) error {
+		if !old {
+			return createNamed(c, args)
+		}
+		names, err := outdated()
+		if err != nil {
+			return err
+		}
+		if len(names) == 0 {
+			fmt.Println("every machine is up to date")
+			return nil
+		}
+		fmt.Fprintf(os.Stderr, "building again: %s\n", strings.Join(names, ", "))
+		again, several = true, len(names) > 1
+		return createNamed(c, names)
+	}
 	down := locked(ofProject, "down MACHINE...", "Stop machines, and drop what changed since they were saved", machine.discard)
 	down.SuggestFor = []string{"stop"}
 	down.Flags().BoolVar(&all, "all", false, "stop every machine that no other niwa uses")
