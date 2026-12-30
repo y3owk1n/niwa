@@ -161,6 +161,9 @@ func (m machine) layout() (monitors []box) {
 // of a screenshot, divided by the scale and added to X and Y, is a place on the
 // desktop.
 func (m machine) listMonitors() error {
+	if err := m.on(); err != nil {
+		return err
+	}
 	for i, b := range m.layout() {
 		p, err := m.picture(i + 1)
 		if err != nil {

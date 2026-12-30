@@ -93,6 +93,8 @@ func TestCommandsReportMistakes(t *testing.T) {
 		want string
 	}{
 		"unknown machine":     {[]string{"delete", "fedora", "fedoro"}, "no machine named fedoro"},
+		"typo in a machine":   {[]string{"shot", "fedoro"}, "no machine named fedoro"},
+		"not built":           {[]string{"run", "--wait", "60", "fedora", "ls"}, "run: niwa create fedora"},
 		"no machine":          {[]string{"down"}, "usage: niwa down MACHINE..."},
 		"all and a machine":   {[]string{"down", "--all", "fedora"}, "takes no machine"},
 		"wait is negative":    {[]string{"find", "--wait", "-1", "fedora", "ff00ff"}, "--wait is"},

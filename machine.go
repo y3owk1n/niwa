@@ -112,6 +112,21 @@ func (m machine) known() error {
 	return err
 }
 
+// on returns an error that says what to do, unless the machine runs.
+func (m machine) on() error {
+	if !m.exists() {
+		if err := m.known(); err != nil {
+			return err
+		}
+		return fmt.Errorf("%s is not built yet, run: niwa create %s", m, m)
+	}
+	b, _ := os.ReadFile(filepath.Join(m.dir(), "qemu.pid"))
+	if pid, err := strconv.Atoi(strings.TrimSpace(string(b))); err != nil || syscall.Kill(pid, 0) != nil {
+		return fmt.Errorf("%s is off, run: niwa start %s", m, m)
+	}
+	return nil
+}
+
 // built reports whether create got to its end. When it did not, there is no saved
 // state to start from.
 func (m machine) built() (bool, error) {
@@ -702,8 +717,8 @@ func (m machine) sshArgs(more ...string) []string {
 // ssh runs a script outside the desktop session. On Windows it runs as
 // administrator.
 func (m machine) ssh(script string, in io.Reader, out, errs io.Writer, opts ...string) error {
-	if !m.exists() {
-		return fmt.Errorf("%s is not built yet, run: niwa create %s", m, m)
+	if err := m.on(); err != nil {
+		return err
 	}
 	c := exec.Command("ssh", append(m.sshArgs(opts...), script)...)
 	c.Env = append(os.Environ(), "LC_ALL=C.UTF-8")
@@ -743,6 +758,9 @@ func (m machine) inDesktop(args []string, in io.Reader, out, errs io.Writer) err
 // runUntil runs a command again until it succeeds, and shows what it printed the
 // last time.
 func (m machine) runUntil(args []string, limit time.Duration) error {
+	if err := m.on(); err != nil {
+		return err
+	}
 	for end := time.Now().Add(limit); ; time.Sleep(200 * time.Millisecond) {
 		var out, errs bytes.Buffer
 		err := m.inDesktop(args, nil, &out, &errs)
@@ -782,6 +800,9 @@ func (m machine) appLog() []byte {
 }
 
 func (m machine) shell() error {
+	if err := m.on(); err != nil {
+		return err
+	}
 	opts, script := []string{"-t"}, session+"exec bash"
 	if m.windows() {
 		opts, script = append(m.inWindowsSession(), "-t"), windowsSession+"powershell -NoLogo"
