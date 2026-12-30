@@ -312,6 +312,10 @@ func (r *room) enter(gb int) (leave func()) {
 	}
 }
 
+// skipped is the exit code of a check that does not fit the machine. Automake and
+// others use the same one.
+const skipped = 77
+
 // check runs every check on every machine, or the named ones. Machines run at
 // the same time. Each check starts from a freshly reset machine.
 func check(args []string, times int) error {
@@ -387,24 +391,30 @@ func check(args []string, times int) error {
 					fmt.Fprintf(os.Stderr, "RUN   %-16s %s\n", name, c)
 					mu.Unlock()
 				}
-				err, out := broken, ""
+				err, out, skip := broken, "", false
 				if err == nil {
 					err = t.fresh(m, tag)
 				}
 				if err == nil {
 					if out, err = t.script(m, filepath.Join(t.dir, t.Checks, c)); err != nil {
-						out += t.evidence(m, c)
+						if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && exit.ExitCode() == skipped {
+							skip, err = true, nil
+						} else {
+							out += t.evidence(m, c)
+						}
 					}
 				}
 				mu.Lock()
 				verdict := "PASS"
-				if err != nil {
+				if skip {
+					verdict = "SKIP"
+				} else if err != nil {
 					verdict = "FAIL"
 					failed++
 					out = strings.TrimSpace(out + "\n" + err.Error())
 				}
 				fmt.Printf("%s  %-16s %-18s %5.1fs\n", verdict, name, c, time.Since(start).Seconds())
-				if err != nil {
+				if verdict != "PASS" && out != "" {
 					fmt.Println("      " + strings.ReplaceAll(out, "\n", "\n      "))
 				}
 				mu.Unlock()

@@ -57,6 +57,13 @@ Windows.
 To run less, name the checks, the machines, or both, as in
 `niwa check greets fedora`.
 
+When a check does not fit a machine, print the reason and exit with 77. The result is then
+`SKIP`, not `FAIL`.
+
+```sh
+[ "$1" != windows ] || { echo "hello has no service on Windows"; exit 77; }
+```
+
 ## Test a desktop app
 
 List desktop machines, such as `machines = ["gnome", "kde"]`. Then use these

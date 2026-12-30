@@ -1,4 +1,9 @@
 # Shared by prepare and the checks. Sourced with $m set to the machine.
+skip_on() { # REASON MACHINE...
+  local reason=$1 on; shift
+  for on in "$@"; do [ "$m" != "$on" ] || { echo "$reason"; exit 77; }; done
+}
+no_place="Neru cannot ask this desktop where a window is"
 start_neru() {
   niwa app "$m" neru launch
   niwa run --wait 10 "$m" neru status >/dev/null 2>&1 && return

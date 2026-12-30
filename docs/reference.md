@@ -57,9 +57,10 @@ key is an error.
 ## Checks and `prepare`
 
 Both run on your computer, in the folder of `niwa.toml`, with `niwa` on `PATH`. The
-first argument is the name of the machine. Exit code 0 means success. niwa
-prints the output only on failure. When a check starts, niwa prints a `RUN` line to
-stderr. Its result goes to stdout.
+first argument is the name of the machine. Exit code 0 means success. A check that
+does not fit the machine exits with 77. niwa then prints `SKIP`, and does not count it
+as a failure. niwa prints the output only when a check does not pass. When a check
+starts, niwa prints a `RUN` line to stderr. Its result goes to stdout.
 
 ## On the machine
 

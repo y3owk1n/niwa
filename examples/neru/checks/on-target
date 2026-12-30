@@ -2,5 +2,6 @@
 # Is the hint where its button is on the screen? Finds the button in a screenshot.
 set -euo pipefail
 m=$1; . "$(dirname "$0")/../lib.sh"
+skip_on "$no_place" river mango scroll
 start_neru; open_form mark
 on_target 1
