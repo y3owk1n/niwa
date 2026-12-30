@@ -9,6 +9,12 @@ E
 # A machine can write its own one over this.
 cat > /etc/niwa/screen <<'E'
 #!/bin/sh
-wlr-randr --output "${4:-Virtual-1}" --custom-mode "$1x$2" --scale "$3"
+wlr-randr --output "${4:-Virtual-1}" --custom-mode "$1x$2" --scale "$3" && /etc/niwa/place
 E
-chmod 755 /etc/niwa/start /etc/niwa/screen
+# Puts the second monitor right of the first. Some desktops leave a gap, or swap them.
+cat > /etc/niwa/place <<'X'
+#!/bin/sh
+set -- $(/etc/niwa/layout)
+[ -z "$5" ] || [ "$1 $2 $5 $6" = "0 0 $3 0" ] || wlr-randr --output Virtual-1 --pos 0,0 --output Virtual-2 --pos "$3,0"
+X
+chmod 755 /etc/niwa/start /etc/niwa/screen /etc/niwa/place

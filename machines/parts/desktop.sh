@@ -7,6 +7,9 @@ state=on; [ "$1" = 2 ] || state=off
 for c in /sys/class/drm/card*-Virtual-2; do echo $state | sudo tee "$c/status" > /dev/null; done
 sudo udevadm trigger --action=change --subsystem-match=drm --sysname-match='card[0-9]'
 [ -n "$WAYLAND_DISPLAY" ] || { sleep 0.5; xrandr --output Virtual-2 --auto --right-of Virtual-1; } # X11 leaves it off
+[ "$1" = 2 ] && [ -x /etc/niwa/place ] || exit 0
+for _ in $(seq 30); do [ "$(/etc/niwa/layout | wc -l)" = 2 ] && break; sleep 0.1; done
+/etc/niwa/place
 X
 echo 'ACTION=="change", SUBSYSTEM=="drm", KERNEL=="card[0-9]*", ENV{HOTPLUG}="1"' > /etc/udev/rules.d/99-niwa-monitors.rules
 # Prints X Y WIDTH HEIGHT of each monitor that is on, in the desktop's units.
