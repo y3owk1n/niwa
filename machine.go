@@ -742,7 +742,11 @@ func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + 
 
 // run runs a command in the desktop session.
 func (m machine) run(args []string) error {
-	return m.inDesktop(args, os.Stdin, os.Stdout, os.Stderr)
+	err := m.inDesktop(args, os.Stdin, os.Stdout, os.Stderr)
+	if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && exit.ExitCode() == 255 { // SSH's own code too
+		fmt.Fprintf(os.Stderr, "niwa: exit code 255, so the connection to %s broke or the command ended with it\n", m)
+	}
+	return err
 }
 
 func (m machine) inDesktop(args []string, in io.Reader, out, errs io.Writer) error {
