@@ -19,7 +19,7 @@ import (
 
 // windows reports whether the machine runs Windows. Its recipe is PowerShell.
 func (m machine) windows() bool {
-	_, err := fs.Stat(recipes, "machines/"+string(m)+".ps1")
+	_, err := fs.Stat(recipes, "machines/"+m.kind()+".ps1")
 	return err == nil
 }
 

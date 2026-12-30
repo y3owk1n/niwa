@@ -44,6 +44,9 @@ func hostMemory() (uint64, error) {
 // hostReady says what keeps this computer from running a machine.
 func hostReady() error { return nil }
 
+// shareSpace has cp make a file that takes space only for what changes later.
+const shareSpace = "-c"
+
 // openScreen shows a VNC address in the Screen Sharing app.
 func openScreen(address, password string) error {
 	return exec.Command("open", "vnc://:"+password+"@"+address).Run()

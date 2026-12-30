@@ -198,6 +198,7 @@ func (t *tool) script(m machine, path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	c.Env = append(c.Env, "NIWA_RECIPE="+m.kind())
 	c.WaitDelay = time.Second // what it started can keep the output open
 	out, err := c.CombinedOutput()
 	if ctx.Err() != nil {
@@ -367,7 +368,7 @@ func check(args []string, times int, again bool) error {
 	}
 	for _, name := range machines {
 		if why := machine(name).outdated(); why != "" {
-			fmt.Fprintf(os.Stderr, "%s: %s, run: niwa create --again %s\n", name, why, name)
+			fmt.Fprintf(os.Stderr, "%s: %s, run: %s\n", name, why, machine(name).rebuild())
 		}
 	}
 	if err := t.build(); err != nil {

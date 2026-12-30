@@ -63,7 +63,7 @@ When a check does not fit a machine, print the reason and exit with 77. The resu
 `SKIP`, not `FAIL`.
 
 ```sh
-[ "$1" != windows ] || { echo "hello has no service on Windows"; exit 77; }
+[ "$NIWA_RECIPE" != windows ] || { echo "hello has no service on Windows"; exit 77; }
 ```
 
 ## Test a desktop app

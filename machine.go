@@ -40,6 +40,24 @@ func home() string {
 
 func (m machine) dir() string { return filepath.Join(home(), "lima", string(m)) }
 
+// kind is the name of the recipe. A copy of a machine keeps that name in a file.
+func (m machine) kind() string {
+	if b, err := os.ReadFile(m.origin()); err == nil {
+		return string(b)
+	}
+	return string(m)
+}
+
+func (m machine) origin() string { return filepath.Join(m.dir(), "niwa-copy-of") }
+
+// rebuild says how to build the machine again.
+func (m machine) rebuild() string {
+	if k := m.kind(); k != string(m) {
+		return fmt.Sprintf("niwa delete %s, then niwa copy %s %s", m, k, m)
+	}
+	return fmt.Sprintf("niwa create --again %s", m)
+}
+
 // arch is what QEMU and Lima call the processor of this computer. A machine has the
 // same one, because everything else is slow.
 var arch = map[string]string{"arm64": "aarch64", "amd64": "x86_64"}[runtime.GOARCH]
@@ -223,9 +241,9 @@ func header(script, name string) string {
 }
 
 func (m machine) recipe() (r recipe, err error) {
-	file := string(m) + ".sh"
+	file := m.kind() + ".sh"
 	if m.windows() {
-		file = string(m) + ".ps1"
+		file = m.kind() + ".ps1"
 	}
 	b, err := readRecipe(file)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -269,6 +287,9 @@ func (m machine) create(again bool) error {
 	done, err := m.built()
 	if err != nil {
 		return err
+	}
+	if k := m.kind(); k != string(m) {
+		return fmt.Errorf("%s is a copy of %s, to renew it run: %s", m, k, m.rebuild())
 	}
 	if done && !again {
 		return fmt.Errorf("%s exists, build it again with: niwa create --again %s", m, m)
@@ -583,6 +604,66 @@ func (m machine) begin() error {
 	return m.reset("base")
 }
 
+var copyName = regexp.MustCompile(`^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$`)
+
+// copy makes a second machine from this one and its saved states.
+func (m machine) copy(to machine) (err error) {
+	if to.exists() {
+		return fmt.Errorf("%s exists, delete it with: niwa delete %s", to, to)
+	}
+	if _, err := to.recipe(); err == nil || !copyName.MatchString(string(to)) {
+		return fmt.Errorf("%s cannot be the name of a copy, use one such as %s-2", to, m)
+	}
+	for _, one := range []machine{m, to} {
+		unlock, err := one.lock()
+		if err != nil {
+			return err
+		}
+		defer unlock()
+	}
+	if done, err := m.built(); err != nil {
+		return err
+	} else if !done {
+		return fmt.Errorf("%s is not built yet, run: niwa create %s", m, m)
+	}
+	if m.running() { // while it stands still, all that it saved is on the disk
+		q, err := m.qmp()
+		if err != nil {
+			return err
+		}
+		defer q.conn.Close()
+		if err := q.do("stop", nil); err != nil {
+			return err
+		}
+		defer func() { err = errors.Join(err, q.do("cont", nil)) }()
+	}
+	if err := errors.Join(os.RemoveAll(to.dir()), os.Mkdir(to.dir(), 0o700)); err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, os.RemoveAll(to.dir()))
+		}
+	}()
+	if err := os.WriteFile(to.origin(), []byte(m.kind()), 0o644); err != nil {
+		return err
+	}
+	files, err := os.ReadDir(m.dir())
+	if err != nil {
+		return err
+	}
+	for _, f := range files {
+		if ext := filepath.Ext(f.Name()); !f.Type().IsRegular() || ext == ".pid" || ext == ".log" {
+			continue
+		}
+		c := exec.Command("cp", shareSpace, filepath.Join(m.dir(), f.Name()), to.dir())
+		if out, err := c.CombinedOutput(); err != nil {
+			return fmt.Errorf("copy %s: %w\n%s", m, err, out)
+		}
+	}
+	return nil
+}
+
 func (m machine) delete() error { return m.lima("delete", "--force", string(m)) }
 
 // save keeps the machine as it is now, and restarts QEMU. On a Mac, QEMU 11.2
@@ -672,7 +753,7 @@ func (m machine) reset(tag string) error {
 		close(started)
 	}
 	if err != nil {
-		return fmt.Errorf("%w\na saved machine loads only in the QEMU that saved it. After a QEMU update, run: niwa create --again %s", err, m)
+		return fmt.Errorf("%w\na saved machine loads only in the QEMU that saved it. After a QEMU update, run: %s", err, m.rebuild())
 	}
 	if m.windows() {
 		return m.waitFor(20*time.Second, time.Now().UTC().Format("date 01-02-2006 && time 15:04:05"))
@@ -901,9 +982,9 @@ func (m machine) setClipboard(text string) error {
 
 func (m machine) withClipboard(wayland, x11 string, in io.Reader) error {
 	return m.ssh(inSession([]string{"sh", "-c", `tool=xclip; [ -z "$WAYLAND_DISPLAY" ] || tool=wl-copy
-command -v $tool > /dev/null || { echo "this machine has no $tool, a desktop gets it with: niwa create --again $0" >&2; exit 1; }
+command -v $tool > /dev/null || { echo "this machine has no $tool, a desktop gets it with: $0" >&2; exit 1; }
 if [ $tool = wl-copy ]; then ` + wayland + `; fi
-` + x11, string(m)}), in, os.Stdout, os.Stderr)
+` + x11, m.rebuild()}), in, os.Stdout, os.Stderr)
 }
 
 func (m machine) shell() error {
@@ -982,7 +1063,10 @@ func listMachines() error {
 			note = "its build did not finish"
 		}
 		if note != "" {
-			note = "  " + note + ", run: niwa create --again " + string(m)
+			note = "  " + note + ", run: " + m.rebuild()
+		}
+		if k := m.kind(); k != string(m) {
+			note = "  copy of " + k + note
 		}
 		fmt.Printf("%-16s %-8s %5.1f GB%s\n", m, state[m], float64(diskUse(m.dir()))/1e9, note)
 	}

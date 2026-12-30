@@ -9,6 +9,7 @@ covers what the commands read, write, and assume.
 | --- | --- |
 | `niwa check` | Runs up to three machines at the same time, in at most half of the memory of your computer, and the checks on one machine in alphabetical order. An argument that is not the name of a check is the name of a machine. Builds a missing machine. Exits with 1 when a check fails, and saves what it left in `~/.niwa/failed`. When not all machines can run at the same time, turns off each one that it started. `--failed` runs only the checks that failed the last time, each on the machines where it failed. `niwa clean` forgets them. `--times 5` runs each check five times, to find one that fails sometimes. With several machines or `--times`, ends with a table of the results. |
 | `niwa create` | Builds a machine again when its last build did not finish, or when you add `--again`. Keeps the old machine until the new one is ready, so both need space for a while, and brings it back when the build fails. Turns each one off when you name several. |
+| `niwa copy` | Makes `NEW` from a finished machine and its saved states, such as `niwa copy windows windows-2`. Two projects can then test at the same time. On a Mac, and on a Linux file system such as Btrfs, a copy takes space only for what changes later. A machine that runs stands still meanwhile. A copy is not built again, so delete it and copy again. |
 | `niwa list` | Prints the name, the state, and the space that `niwa delete` would free. Says when a machine should be built again, because its script or QEMU changed. |
 | `niwa start` | Starts from the saved state. It does nothing to a machine that already runs, and it needs no `niwa.toml`. |
 | `niwa reset` | Goes back to the state from the end of `niwa create`, without your tool. `niwa up` resets and copies the tool in. Starts a machine that is off, as `niwa start` does. |
@@ -63,9 +64,10 @@ key is an error.
 ## Checks and `prepare`
 
 Both run on your computer, in the folder of `niwa.toml`, with `niwa` on `PATH`. The
-first argument is the name of the machine. Exit code 0 means success. A check that
-does not fit the machine exits with 77. niwa then prints `SKIP`, and does not count it
-as a failure. niwa prints the output only when a check does not pass. When a check
+first argument is the name of the machine. `NIWA_RECIPE` has the name of its recipe.
+On a copy such as `windows-2`, that is `windows`. Exit code 0 means success. A check
+that does not fit the machine exits with 77. niwa then prints `SKIP`, and does not count
+it as a failure. niwa prints the output only when a check does not pass. When a check
 starts, niwa prints a `RUN` line to stderr. Its result goes to stdout.
 
 ## On the machine
