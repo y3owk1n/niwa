@@ -21,7 +21,26 @@ sudo chrt --rr --pid 1 $$
 export XCURSOR_THEME=niwa
 exec taskset -c 0 /usr/bin/cosmic-comp "$@"
 X
-chmod 755 /usr/local/bin/cosmic-comp
+# The main thread answers the programs, so it goes before those that draw. They start with
+# its priority, so it steps back while a monitor comes.
+mv /etc/niwa/monitors /etc/niwa/monitors-all
+cat > /etc/niwa/monitors <<'X'
+#!/bin/sh
+main=$(pgrep -xo cosmic-comp)
+sudo chrt --rr --pid 1 "$main"
+/etc/niwa/monitors-all "$@"
+status=$?
+sudo chrt --rr --pid 2 "$main"
+exit $status
+X
+echo 'sudo chrt --rr --pid 2 "$(pgrep -xo cosmic-comp)"' >> /etc/niwa/start
+chmod 755 /usr/local/bin/cosmic-comp /etc/niwa/monitors
+# Without a GPU, the blur behind the panel only takes time.
+for theme in Dark Light; do
+  d=/home/lab/.config/cosmic/com.system76.CosmicTheme.$theme/v2
+  mkdir -p $d
+  for part in panel applets windows system_interface; do echo false > $d/frosted_$part; done
+done
 # The tablet covers only the monitor that has the pointer. This moves the pointer to
 # monitor $1, with a mouse that exists for a moment.
 cat > /etc/niwa/point <<'X'
