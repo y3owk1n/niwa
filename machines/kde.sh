@@ -10,8 +10,11 @@ cat > /etc/niwa/start <<'X'
 X
 cat > /etc/niwa/screen <<'X'
 #!/bin/sh
-o=output.${4:-Virtual-1}
-kscreen-doctor "$o.mode.$1x$2@60" "$o.scale.$3"
+# kscreen-doctor succeeds when it has no such mode, so look the mode up first.
+o=${4:-Virtual-1}
+mode=$(kscreen-doctor -o | sed 's/\x1b\[[0-9;]*m//g' | awk -v o="$o" '/^Output:/{on = $3 == o} on && /Modes:/' | grep -oEm1 "[0-9]+:$1x$2@" | head -n1)
+[ -n "$mode" ] || { echo "$o has no mode $1x$2" >&2; exit 1; }
+kscreen-doctor "output.$o.mode.${mode%%:*}" "output.$o.scale.$3"
 X
 chmod 755 /etc/niwa/start /etc/niwa/screen
 mkdir -p /etc/sddm.conf.d
