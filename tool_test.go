@@ -2,8 +2,10 @@ package main
 
 import (
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -186,6 +188,64 @@ func TestCutOffRebuild(t *testing.T) {
 			}
 		})
 	}
+}
+
+// limactlFake puts a limactl on the PATH that knows the running machines, without saved
+// states, and returns the file where it lists what it was asked.
+func limactlFake(t *testing.T, home string, running ...string) (log string) {
+	t.Helper()
+	bin, log := t.TempDir(), filepath.Join(t.TempDir(), "log")
+	script := "#!/bin/sh\necho \"$*\" >> " + quote(log) + "\n[ \"$1\" = list ] || exit 0\ncase \"$*\" in\n"
+	names := ""
+	for _, m := range running {
+		script += "*' " + m + "') echo Running; exit;;\n"
+		names += "echo '" + m + "\tRunning'\n"
+		dir := filepath.Join(home, "lima", m)
+		if err := errors.Join(os.MkdirAll(dir, 0o755), os.WriteFile(filepath.Join(dir, "lima.yaml"), nil, 0o644)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(bin, "limactl"), []byte(script+"esac\n"+names), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":/usr/bin:/bin")
+	return log
+}
+
+// list tells a build that goes on from one that was cut off.
+func TestListBuild(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("NIWA_HOME", home)
+	limactlFake(t, home, "debian", "fedora")
+	unlock, err := machine("debian").lock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	out := output(t, "list")
+	for name, want := range map[string]string{"debian": "another niwa builds it", "fedora": "niwa create --again fedora"} {
+		if !regexp.MustCompile("(?m)^" + name + " .*" + want + "$").MatchString(out) {
+			t.Errorf("want %q for %s in:\n%s", want, name, out)
+		}
+	}
+}
+
+// output is what a command prints.
+func output(t *testing.T, args ...string) string {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	was := os.Stdout
+	os.Stdout = w
+	err = errors.Join(run(args), w.Close())
+	os.Stdout = was
+	b, readErr := io.ReadAll(r)
+	if err := errors.Join(err, readErr); err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }
 
 // Windows cannot do two things that Linux can, and niwa says so before it

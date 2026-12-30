@@ -1121,11 +1121,18 @@ func listMachines() error {
 		return err
 	}
 	for _, m := range names {
-		note := m.outdated()
+		note, building := m.outdated(), false
 		if done, err := m.built(); err == nil && !done {
 			note = "its build did not finish"
+			if unlock, err := m.tryLock(); err == nil {
+				unlock()
+			} else if errors.Is(err, errBusy) {
+				building = true
+			}
 		}
-		if note != "" {
+		if building {
+			note = "  another niwa builds it"
+		} else if note != "" {
 			note = "  " + note + ", run: " + m.rebuild()
 		}
 		if k := m.kind(); k != string(m) {
