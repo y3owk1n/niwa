@@ -936,7 +936,7 @@ func (m machine) app(args []string) error {
 
 // open shows a page in a browser. A page without a scheme is a file, and its path
 // starts at the folder where the tool's files are.
-func (m machine) open(page string) error {
+func (m machine) open(page string, monitor int) error {
 	to, err := url.Parse(page)
 	if err != nil {
 		return err
@@ -970,7 +970,11 @@ func (m machine) open(page string) error {
 		}
 	}
 	if m.windows() {
-		command, script, err := windowsApp([]string{edge, "--no-first-run", "--start-maximized", to.String()}, "nul")
+		args := []string{edge, "--no-first-run", "--start-maximized"}
+		if all := m.layout(); monitor > 0 && monitor <= len(all) { // it goes where its last window was
+			args = append(args, fmt.Sprintf("--window-position=%.0f,%.0f", all[monitor-1].X, all[monitor-1].Y))
+		}
+		command, script, err := windowsApp(append(args, to.String()), "nul")
 		if err != nil {
 			return err
 		}

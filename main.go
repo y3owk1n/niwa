@@ -142,6 +142,16 @@ func commands() *cobra.Command {
 	checks.Flags().BoolVar(&failed, "failed", false, "run only what failed the last time")
 	checks.Flags().IntVar(&times, "times", 1, "how often to run each check, to find one that fails sometimes")
 
+	var openPage *cobra.Command
+	openPage = waiting(onMonitor(onMachine("open MACHINE PAGE", "Open a web page, or a file of the tool, in a browser", func(m machine, args []string) error {
+		if openPage.Flags().Changed("monitor") {
+			return m.opensOn(monitor, limit(), func() error { return m.open(args[0], monitor) })
+		}
+		return m.opens(limit(), func() error { return m.open(args[0], 0) })
+	})), "the browser shows something on the screen")
+	openPage.Flags().Lookup("monitor").Usage = "open it on this monitor, 1 or 2, and wait for it there"
+	openPage.Flags().Lookup("monitor").DefValue = "0"
+
 	group("Machines",
 		&cobra.Command{Use: "machines", Short: "List the machines that niwa can build", Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error { return listRecipes() }},
 		create,
@@ -189,9 +199,7 @@ func commands() *cobra.Command {
 			}
 			return err
 		})), "the program shows something on the screen"),
-		waiting(onMachine("open MACHINE PAGE", "Open a web page, or a file of the tool, in a browser", func(m machine, args []string) error {
-			return m.opens(limit(), func() error { return m.open(args[0]) })
-		}), "the browser shows something on the screen"),
+		openPage,
 		onMachine("log MACHINE", "Print what the last niwa app wrote", func(m machine, _ []string) error {
 			if err := m.on(); err != nil {
 				return err

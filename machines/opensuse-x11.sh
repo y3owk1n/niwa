@@ -4,3 +4,4 @@
 # parts: linux desktop opensuse desktop-opensuse tty x11
 # desktop: yes
 zypper -q -n install --no-recommends xorg-x11-server xf86-input-libinput xinit xrandr xrdb xprop openbox xdotool
+sed -i 's,<monitor>Primary<,<monitor>Mouse<,' /etc/xdg/openbox/rc.xml # a new window opens where the pointer is

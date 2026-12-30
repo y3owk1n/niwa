@@ -173,6 +173,37 @@ func (m machine) opens(limit time.Duration, start func() error) error {
 	if limit == 0 {
 		return start()
 	}
+	_, err := m.appears(limit, start, 1, 2)
+	return err
+}
+
+// opensOn is the same for one monitor. Most desktops open a window on the monitor in
+// use, which is where the last click was.
+func (m machine) opensOn(monitor int, limit time.Duration, start func() error) error {
+	p, err := m.picture(monitor)
+	if err != nil {
+		return err
+	}
+	if m.off(monitor, p) {
+		return m.offError(monitor)
+	}
+	if err := errors.Join(m.click(monitor, p.w/2, p.h/2, "left"), m.key("escape")); err != nil { // labwc opens a menu there
+		return err
+	}
+	_ = m.still(monitor, 3*time.Second) // Windows can still be drawing a monitor that just came on
+	if limit == 0 {
+		limit = 20 * time.Second
+	}
+	changed, err := m.appears(limit, start, monitor)
+	if errors.Is(err, errNothingNew) && changed != 0 {
+		return fmt.Errorf("it opened on monitor %d of %s, not on %d", changed, m, monitor)
+	}
+	return err
+}
+
+// appears waits until one of the monitors shows something new and stands still. It
+// returns the monitor that changed, also when that is another one.
+func (m machine) appears(limit time.Duration, start func() error, on ...int) (changed int, err error) {
 	look := func() (all [2]picture, err error) {
 		all[0], err = m.picture(1)
 		all[1], _ = m.picture(2) // it can be off
@@ -180,24 +211,28 @@ func (m machine) opens(limit time.Duration, start func() error) error {
 	}
 	before, err := look()
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if err := start(); err != nil {
-		return err
+		return 0, err
 	}
 	last := before
 	for end := time.Now().Add(limit); ; time.Sleep(300 * time.Millisecond) {
 		now, err := look()
 		if err != nil {
-			return err
+			return 0, err
 		}
+		changed = 0
 		for i := range now {
 			if now[i].differs(before[i]) && !now[i].differs(last[i]) {
-				return nil
+				changed = i + 1
+				if slices.Contains(on, changed) {
+					return changed, nil
+				}
 			}
 		}
 		if last = now; time.Now().After(end) {
-			return fmt.Errorf("%w of %s after %s", errNothingNew, m, limit)
+			return changed, fmt.Errorf("%w of %s after %s", errNothingNew, m, limit)
 		}
 	}
 }
