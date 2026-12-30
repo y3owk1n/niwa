@@ -32,7 +32,7 @@ type tool struct {
 	dir      string
 }
 
-var errNoTool = errors.New("no niwa.toml in this folder or above it")
+var errNoTool = errors.New("no niwa.toml in this folder or above it, write one with: niwa init")
 
 func loadTool() (*tool, error) {
 	dir, err := os.Getwd()
