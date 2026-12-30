@@ -1,10 +1,10 @@
 # niwa
 
-niwa runs your tool on disposable Linux and Windows desktops from a Mac, and
-checks that the tool works there. Each desktop is a
-[Lima](https://lima-vm.io) virtual machine, which niwa calls a machine. niwa
-builds a machine once and saves it while it runs. Before each check, niwa resets
-the machine to that saved state. A reset takes about a second.
+niwa runs your tool on disposable Linux and Windows desktops, and checks that the
+tool works there. It runs on Linux, on Macs, and on Windows with WSL2. Each desktop
+is a [Lima](https://lima-vm.io) virtual machine, which niwa calls a machine. niwa
+builds a machine once and saves it while it runs. Before each check, niwa resets the
+machine to that saved state. A reset takes about a second.
 
 Your checks are scripts in any language. They can type, click, take screenshots,
 find a colour on the screen, and plug in a second monitor. When one fails, niwa
@@ -52,8 +52,9 @@ in any language.
 
 ## Requirements
 
-- A Mac with Apple silicon
-- [Lima](https://lima-vm.io) 2.3 and QEMU 11, which oku installs with niwa
+- A Mac with Apple silicon, [Linux with KVM](docs/linux.md#linux), or
+  [Windows 11 with WSL2](docs/linux.md#windows)
+- [Lima](https://lima-vm.io) 2.3 and QEMU 11.2, which oku installs with niwa
 - 1 GB of disk for Lima and QEMU, 1 to 10 GB for each Linux machine, and 25 GB
   for Windows
 - 4 GB of memory for each Linux machine that runs, and 8 GB for Windows
@@ -106,7 +107,7 @@ command takes about two minutes. The second one saves a screenshot as
 | Windows 11 (`windows`) | Works, after you [download the installer](docs/windows.md) |
 | macOS | [Not supported yet](docs/macos.md) |
 
-The machines are ARM64 and draw without a GPU. Every desktop except niri can use two
+The machines have the same kind of processor as your computer, and draw without a GPU. Every desktop except niri can use two
 monitors. `niwa machines` lists the machines.
 
 ## Examples
@@ -126,6 +127,8 @@ monitors. `niwa machines` lists the machines.
   with one monitor or two.
 - [Add a machine](docs/add-a-machine.md) shows how to add another Linux system, in
   your own repo or in niwa.
+- [Use niwa on Linux or Windows](docs/linux.md) shows how to set up KVM and WSL2, and
+  how to run niwa in CI.
 - [Test on Windows](docs/windows.md) shows how to build the Windows machine, and
   what differs from Linux.
 - [Reference](docs/reference.md) lists every key, variable, and path.

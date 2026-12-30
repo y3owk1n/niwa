@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -65,8 +64,8 @@ func loadTool() (*tool, error) {
 }
 
 const firstTool = `name = "%[1]s"
-# Runs on this computer. The machines are ARM64.
-# build = "CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o build/%[1]s ."
+# Runs on this computer. The machines have the same kind of processor.
+# build = "CGO_ENABLED=0 GOOS=linux go build -o build/%[1]s ."
 # Copied to the machine, to a folder on its PATH.
 # files = ["build/%[1]s"]
 checks = "checks"
@@ -286,10 +285,8 @@ type room struct {
 
 func newRoom() *room {
 	r := &room{size: 16}
-	if out, err := exec.Command("sysctl", "-n", "hw.memsize").Output(); err == nil {
-		if bytes, err := strconv.Atoi(strings.TrimSpace(string(out))); err == nil {
-			r.size = bytes >> 30 / 2
-		}
+	if bytes, err := hostMemory(); err == nil {
+		r.size = int(bytes >> 30 / 2)
 	}
 	r.left.L = r
 	return r

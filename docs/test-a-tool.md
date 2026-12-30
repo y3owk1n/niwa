@@ -14,18 +14,18 @@ These steps test a Go command line tool called `hello`, which prints `hello`. Th
 result is in [`examples/hello`](../examples/hello), which also builds for
 Windows.
 
-1. Create `niwa.toml` at the root of the repo. The machines are ARM64, and this
-   one runs Linux, so build for that.
+1. Create `niwa.toml` at the root of the repo. The machines have the same
+   kind of processor as your computer, and this one runs Linux, so build for that.
 
 	```toml
 	name = "hello"
-	build = "CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -o build/hello ."
+	build = "CGO_ENABLED=0 GOOS=linux go build -o build/hello ."
 	files = ["build/hello"]
 	checks = "checks"
 	machines = ["fedora"]
 	```
 
-2. Create `checks/greets`. A check runs on the Mac, and its first argument is the
+2. Create `checks/greets`. A check runs on your computer, and its first argument is the
    name of the machine.
 
 	```sh

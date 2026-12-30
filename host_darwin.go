@@ -3,6 +3,9 @@ package main
 import (
 	"encoding/binary"
 	"io/fs"
+	"os/exec"
+	"strconv"
+	"strings"
 	"syscall"
 	"unsafe"
 )
@@ -27,4 +30,21 @@ func ownSize(path string, i fs.FileInfo) int64 {
 		return blocks(i) // not a disk where files share space
 	}
 	return int64(binary.NativeEndian.Uint64(answer[4:]))
+}
+
+// hostMemory is how many bytes of memory this computer has.
+func hostMemory() (uint64, error) {
+	out, err := exec.Command("sysctl", "-n", "hw.memsize").Output()
+	if err != nil {
+		return 0, err
+	}
+	return strconv.ParseUint(strings.TrimSpace(string(out)), 10, 64)
+}
+
+// hostReady says what keeps this computer from running a machine.
+func hostReady() error { return nil }
+
+// openScreen shows a VNC address in the Screen Sharing app.
+func openScreen(address, password string) error {
+	return exec.Command("open", "vnc://:"+password+"@"+address).Run()
 }

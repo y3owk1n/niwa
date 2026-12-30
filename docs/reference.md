@@ -7,7 +7,7 @@ covers what the commands read, write, and assume.
 
 | Command | Detail |
 | --- | --- |
-| `niwa check` | Runs up to three machines at the same time, in at most half of the memory of the Mac, and the checks on one machine in alphabetical order. An argument that is not the name of a check is the name of a machine. Builds a missing machine. Exits with 1 when a check fails, and saves what it left in `~/.niwa/failed`. When not all machines can run at the same time, turns off each one that it started. `--times 5` runs each check five times, to find one that fails sometimes. |
+| `niwa check` | Runs up to three machines at the same time, in at most half of the memory of your computer, and the checks on one machine in alphabetical order. An argument that is not the name of a check is the name of a machine. Builds a missing machine. Exits with 1 when a check fails, and saves what it left in `~/.niwa/failed`. When not all machines can run at the same time, turns off each one that it started. `--times 5` runs each check five times, to find one that fails sometimes. |
 | `niwa create` | Builds a machine again when its last build did not finish, or when you add `--again`. Keeps the old machine until the new one is ready, so both need space for a while, and brings it back when the build fails. Turns each one off when you name several. |
 | `niwa list` | Prints the name, the state, and the space that `niwa delete` would free. Says when a machine should be built again, because its script or QEMU changed. |
 | `niwa start` | Starts from the saved state. It does nothing to a machine that already runs, and it needs no `niwa.toml`. |
@@ -25,7 +25,7 @@ covers what the commands read, write, and assume.
 | `niwa scroll` | Turns the wheel by one step when you name no number. |
 | `niwa shot` | Saves to `MACHINE.png` when you name no file. The name must end in `.png`. With `--wait 10`, first waits up to 10 seconds until nothing changes for half a second. A cursor that blinks counts as a change, and niwa then saves the screenshot and fails. |
 | `niwa find` | Prints the smallest box around every pixel that has exactly this colour. Fails when there is none. With `--wait 10`, tries for 10 seconds until the box is there and stands still. |
-| `niwa view` | Opens the first monitor in the Screen Sharing app of the Mac. |
+| `niwa view` | Opens the first monitor in the Screen Sharing app of a Mac. On Linux, prints its VNC address and password, and opens the app that the desktop has for such addresses, if any. |
 | `niwa monitors` | Without a number, prints `X Y WIDTH HEIGHT SCALE` of each monitor. The first four are in the units of the desktop. The scale is the number of screenshot pixels in one unit. |
 | `niwa screen` | Sets a scale of 1 when you name none. Does not work on Windows. |
 
@@ -46,7 +46,7 @@ key is an error.
 | Key | Meaning |
 | --- | --- |
 | `name` | The name of the tool, without spaces, slashes, or quotes. Required. |
-| `build` | Bash commands that run on the Mac, in the folder of `niwa.toml`, with `niwa` on `PATH`. |
+| `build` | Bash commands that run on your computer, in the folder of `niwa.toml`, with `niwa` on `PATH`. |
 | `files` | Files and folders to copy to `/opt/NAME` on the machine, or to `C:\opt\NAME` on Windows. Environment variables are expanded. |
 | `prepare` | An executable that runs once on each machine. niwa saves the result. |
 | `checks` | A folder. Each executable in it is a check. |
@@ -56,7 +56,7 @@ key is an error.
 
 ## Checks and `prepare`
 
-Both run on the Mac, in the folder of `niwa.toml`, with `niwa` on `PATH`. The
+Both run on your computer, in the folder of `niwa.toml`, with `niwa` on `PATH`. The
 first argument is the name of the machine. Exit code 0 means success. niwa
 prints the output only on failure. When a check starts, niwa prints a `RUN` line to
 stderr. Its result goes to stdout.
@@ -77,6 +77,7 @@ A machine script starts with comments that niwa reads. The Windows script uses o
 | Header | Meaning |
 | --- | --- |
 | `# image:` | A Lima image, such as `fedora-44`, or the URL of a disk image. The [Lima templates](https://github.com/lima-vm/lima/tree/v2.3.2/templates/_images) list the names. |
+| `# image-amd64:` | The image for a computer with an x86-64 processor, when `# image:` is the URL of an ARM64 one. |
 | `# parts:` | Scripts from the `parts` folder to run first, separated by spaces. |
 | `# cache:` | In a part, the folder where the package manager keeps its downloads. After the part, niwa fills it with the packages from earlier builds of the same image. |
 | `# desktop: yes` | Wait up to 90 seconds for the desktop before saving the machine. |
@@ -88,7 +89,7 @@ A machine script starts with comments that niwa reads. The Windows script uses o
 | `NIWA_HOME` | The folder for the machines. The default is `~/.niwa`. |
 | `NIWA_WINDOWS_ISO` | The Windows installer that `niwa create windows` uses. |
 | `NIWA_DEBIAN_MIRROR` | The server for the Debian machines, such as `http://mirror.sg.gs/debian`. Security updates come from the same address with `-security` at the end, or from Debian when that has none. |
-| `NIWA_UBUNTU_MIRROR` | The server for the Ubuntu machines, such as `http://mirror.sg.gs/ubuntu-ports`. |
+| `NIWA_UBUNTU_MIRROR` | The server for the Ubuntu machines, such as `http://mirror.sg.gs/ubuntu-ports`, or `http://mirror.sg.gs/ubuntu` for x86-64. |
 | `NIWA_OPENSUSE_MIRROR` | The server for the openSUSE machines, such as `http://downloadcontent.opensuse.org`. |
 
 `niwa create` passes every variable whose name starts with `NIWA_` to the machine
@@ -103,4 +104,4 @@ script.
 | `~/.niwa/locks` | One lock file for each machine |
 | `~/.niwa/cache/IMAGE` | The packages that builds downloaded, for the next build of the same image. niwa deletes each one after 30 days, and you can delete all of them. |
 | `~/.niwa/failed/NAME/MACHINE/CHECK` | A screenshot of each monitor and the output of the last `niwa app`, from the last time that this check failed |
-| `~/Library/Caches/lima` | The images that Lima downloaded |
+| `~/Library/Caches/lima`, or `~/.cache/lima` on Linux | The images that Lima downloaded |
