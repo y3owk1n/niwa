@@ -141,6 +141,12 @@ func commands() *cobra.Command {
 		&cobra.Command{Use: "machines", Short: "List the machines that niwa can build", Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error { return listRecipes() }},
 		create,
 		locked("start MACHINE...", "Start machines that are stopped, and build the missing ones", machine.begin),
+		locked("reset MACHINE...", "Put machines back to their saved state", func(m machine) error {
+			if m.running() {
+				return m.reset("base")
+			}
+			return m.begin()
+		}),
 		&cobra.Command{Use: "list", Short: "List what is built, and what is running", Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error { return listMachines() }},
 		down,
 		locked("delete MACHINE...", "Delete machines", machine.delete),
