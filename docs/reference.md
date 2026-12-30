@@ -14,7 +14,7 @@ covers what the commands read, write, and assume.
 | `niwa start` | Starts from the saved state. That loads only with the QEMU and the kind of processor that saved it. After a change of one, niwa boots the machine and saves it again, which takes less than a minute, and runs `prepare` again. It does nothing to a machine that already runs, and it needs no `niwa.toml`. |
 | `niwa reset` | Goes back to the state from the end of `niwa create`, without your tool. `niwa up` resets and copies the tool in. Starts a machine that is off, as `niwa start` does. |
 | `niwa init` | Writes `niwa.toml` and `checks/works` in the current folder. When one of them exists, writes nothing and fails. |
-| `niwa up` | Builds a missing machine, as `niwa check` does. Prints the name of the machine, or of the copy that your project got. The machine stays yours until it is off, or until no niwa command used it for an hour. |
+| `niwa up` | Builds a missing machine, as `niwa check` does. Prints the name of the machine, or of the copy that your project got. |
 | `niwa push` | Copies `files` again. It does not run `build`. With names of files or folders, copies only those, to the same folder on the machine. |
 | `niwa down` | Turns the machine off at once. Only saved states remain. `--all` turns off every machine that no other niwa uses. |
 | `niwa clean` | Deletes the packages and images that were downloaded for a build, all but the start of the installer that a finished Windows machine keeps, and `~/.niwa/failed`. Also deletes the copies that niwa made for a project, unless they run. All other machines and their saved states stay. Prints how much more space is free. That can be less than the size of the files, because a copy on a Mac can share its space with the original. The next build downloads again. Your own Lima machines share the images. |
@@ -41,7 +41,8 @@ you add `--monitor 2`. They fail when that monitor is off, except `screen` with 
 
 `create`, `start`, `reset`, `down`, and `delete` take several machines. Together with `up` and
 `check`, they wait while another niwa process uses the same machine. When that is
-another project, `up` and `check` get a copy instead.
+another project, `up`, `start`, `reset`, and `check` [get a copy](test-a-tool.md#test-two-projects-at-the-same-time)
+instead.
 
 `create`, `copy`, and `delete` take the exact name of a machine. For all other commands,
 the name means the copy of the project in the current folder, if it has one.

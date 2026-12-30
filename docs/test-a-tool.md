@@ -159,8 +159,11 @@ monitor.
 ## Test two projects at the same time
 
 Two projects can use the same machine, and you do not have to set anything up. While one
-runs its checks on `kde`, or works by hand after `niwa up kde`, the other gets a copy
-such as `kde-hello`. The same goes for two checkouts of one project.
+runs its checks on `kde`, or works on it by hand, the other gets a copy such as
+`kde-hello`. The same goes for two checkouts of one project.
+
+`niwa up`, `start`, and `reset` keep a machine for your project, and so does a check that
+fails. It stays yours until it is off, or until no niwa command used it for an hour.
 
 In the folder of your project, `kde` then means your copy. Your checks and commands stay
 the same, and neither project sees what the other does. `niwa list` shows whose copy it
@@ -171,7 +174,8 @@ is.
 - niwa waits for the other checks instead when the copy does not fit in half of your
   computer's memory. It also waits on a Linux file system that cannot share space between
   files, such as ext4.
-- `niwa start` does not reserve a machine. Use `niwa up` before you work by hand.
+- Outside a folder with a `niwa.toml`, niwa does not know your project. Another one can
+  then reset the machine that you work on.
 - `niwa clean` deletes the copies that do not run.
 
 ## Build the tool inside a machine
