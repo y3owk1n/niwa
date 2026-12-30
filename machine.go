@@ -477,6 +477,17 @@ func (m machine) build(replace bool) error {
 	return m.sign(sum)
 }
 
+// untilQuiet waits until the processors do almost nothing for 4 seconds, or for a minute.
+// What a desktop still does at the save, it does again after each reset. Hyprland draws
+// without a pause for its first 20 seconds.
+const untilQuiet = `busy() { awk '/^cpu /{print $2+$3+$4+$7+$8}' /proc/stat; }
+quiet=0
+for i in $(seq 30); do
+  was=$(busy); sleep 2
+  if [ $(($(busy) - was)) -lt 10 ]; then quiet=$((quiet + 1)); else quiet=0; fi
+  [ $quiet -lt 2 ] || exit 0
+done`
+
 // finish boots a machine from its built disk, and saves it as "base".
 func (m machine) finish(r recipe) error {
 	if err := m.start(); err != nil {
@@ -495,6 +506,8 @@ func (m machine) finish(r recipe) error {
 			if err := errors.Join(m.monitors("1"), m.openEdgeOnce()); err != nil {
 				return err
 			}
+		} else {
+			_ = m.ssh(untilQuiet, nil, io.Discard, io.Discard) // a desktop that is never quiet works too
 		}
 	}
 	return m.save("base")
@@ -893,6 +906,9 @@ func (m machine) reset(tag string) error {
 		return err
 	}
 	clock := fmt.Sprintf("sudo date -s @%d", time.Now().Unix())
+	if tag == "base" { // the new time would set off the system's own jobs, such as apt update, after each reset
+		clock = "sudo systemctl stop '*.timer'; " + clock
+	}
 	if m.windows() {
 		clock = time.Now().UTC().Format("date 01-02-2006 && time 15:04:05")
 	}
