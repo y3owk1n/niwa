@@ -11,6 +11,9 @@ if [ "$kind" = windows ]; then
   niwa quit "$m" msedge; niwa quit "$m" neru
   exit
 fi
+# At a scale such as 1.6, a mix-up of pixels and the desktop's units shows. GNOME has
+# no 1.6.
+[ "$kind" = gnome ] || niwa screen "$m" 1.6
 if [ "$kind" = gnome ]; then
   # GNOME loads the extension at login only, so install it and log in again.
   id=neru@y3owk1n.github.io

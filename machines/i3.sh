@@ -1,4 +1,4 @@
-# X11 with i3 on Fedora 44, at 160% scale.
+# X11 with i3 on Fedora 44.
 # image: fedora-44
 # parts: linux desktop fedora desktop-fedora tty x11
 # desktop: yes

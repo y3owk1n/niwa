@@ -1,4 +1,4 @@
-# Hyprland on Debian unstable, at 160% scale.
+# Hyprland on Debian unstable.
 # image: https://cloud.debian.org/images/cloud/sid/daily/latest/debian-sid-generic-arm64-daily.qcow2
 # image-amd64: https://cloud.debian.org/images/cloud/sid/daily/latest/debian-sid-generic-amd64-daily.qcow2
 # parts: linux desktop debian desktop-debian tty wayland

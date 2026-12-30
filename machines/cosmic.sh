@@ -1,4 +1,4 @@
-# COSMIC on Fedora 44, at 160% scale.
+# COSMIC on Fedora 44.
 # image: fedora-44
 # parts: linux desktop fedora desktop-fedora tty autostart wayland
 # desktop: yes

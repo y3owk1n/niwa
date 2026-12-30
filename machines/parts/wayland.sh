@@ -4,7 +4,7 @@ cat > /etc/niwa/start <<'E'
 # Without these the desktop portal cannot start, and an app that asks it waits
 # for a timeout.
 dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE SWAYSOCK HYPRLAND_INSTANCE_SIGNATURE
-/etc/niwa/screen 1920 1200 1.6
+/etc/niwa/screen 1920 1200 1
 E
 # A machine can write its own one over this.
 cat > /etc/niwa/screen <<'E'

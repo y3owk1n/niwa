@@ -1,4 +1,4 @@
-# River on Fedora 44, at 160% scale.
+# River on Fedora 44.
 # image: fedora-44
 # parts: linux desktop fedora desktop-fedora tty wayland
 # desktop: yes

@@ -104,6 +104,19 @@ To watch a check while it runs, open the screen with `niwa view gnome`.
 
 To test on Windows as well, read [Test on Windows](windows.md).
 
+## Test at another scale
+
+Linux desktops start at 100% scale. To test at 160%, set the
+scale before you open your app.
+
+```sh
+niwa screen "$1" 1.6
+```
+
+The next check starts at 100% again. To run every check at that scale, put the line in
+[`prepare`](#prepare-a-machine-once). A scale such as 1.6 finds tools that mix up the
+pixels of the screen and the units of the desktop.
+
 ## Test with two monitors
 
 Every machine starts with one monitor, and each check starts with one again.

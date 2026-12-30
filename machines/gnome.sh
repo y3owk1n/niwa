@@ -1,4 +1,4 @@
-# GNOME, at 100% scale.
+# GNOME.
 # image: fedora-44
 # parts: linux desktop fedora desktop-fedora autostart
 # desktop: yes
