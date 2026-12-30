@@ -15,6 +15,9 @@ inputs:
   cache:
     description: Keep the built machines between runs. true for all, false for none, or the names of some.
     default: "true"
+  save-cache:
+    description: Save what this run downloaded and built. With false, it only uses what an earlier run saved.
+    default: "true"
   artifact:
     description: The name of the artifact with what failed checks left. Each use in one run needs its own.
     default: niwa-failed
@@ -64,7 +67,8 @@ runs:
         echo "machines=niwa-machines-$(echo "$of $(date +%Y-%m) $niwa" | sha256sum | cut -c1-32)" >> "$GITHUB_OUTPUT"
         printf 'paths<<END\n%s\nEND\n' "$paths" >> "$GITHUB_OUTPUT"
 
-    - uses: actions/cache@v6
+    - uses: actions/cache/restore@v6
+      id: tools
       with:
         path: ~/.niwa/tools
         key: ${{ steps.keys.outputs.tools }}
@@ -137,7 +141,13 @@ runs:
         if-no-files-found: ignore
 
     - uses: actions/cache/save@v6
-      if: ${{ success() && inputs.cache != 'false' && steps.machines.outputs.cache-hit != 'true' }}
+      if: ${{ success() && inputs.save-cache == 'true' && steps.tools.outputs.cache-hit != 'true' }}
+      with:
+        path: ~/.niwa/tools
+        key: ${{ steps.keys.outputs.tools }}
+
+    - uses: actions/cache/save@v6
+      if: ${{ success() && inputs.save-cache == 'true' && inputs.cache != 'false' && steps.machines.outputs.cache-hit != 'true' }}
       with:
         path: ${{ steps.keys.outputs.paths }}
         key: ${{ steps.keys.outputs.machines }}
