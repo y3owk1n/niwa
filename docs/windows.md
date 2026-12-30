@@ -56,8 +56,12 @@ machines = ["fedora", "windows"]
 - **A second app gets its own log.** When an earlier app still writes to
   `C:\Users\lab\app.log`, the next one writes to `app-NUMBER.log` in the same
   folder. `niwa log` prints the last one.
-- **The screen is 1920 by 1080 pixels, at 100% scale.** `niwa screen` cannot change
-  it.
+- **The screen starts with 1920 by 1080 pixels, at 100% scale.** `niwa screen` changes
+  both, but only to what Windows itself offers. It offers 125%, 150%, and 175% at that
+  size, and up to 350% at 3840 by 2160. A size or scale that it does not offer fails, and
+  niwa prints the ones that it does.
+- **Places on the desktop are in pixels.** `niwa monitors` prints a scale of 1 at every
+  scale, because a program that knows about scales gets pixels too.
 - **A click on the second monitor comes from a program.** On the first one, and on
   Linux, it comes from the machine's mouse. A tool can tell the two apart. `move`,
   `drag`, and the other clicks do not work on the second monitor.

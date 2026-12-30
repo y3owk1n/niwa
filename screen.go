@@ -364,10 +364,11 @@ func (m machine) screen(monitor int, args []string) error {
 	} else if len(args) > 1 {
 		return fmt.Errorf("%s is not a size such as 1920x1200", args[0])
 	}
-	if f, err := strconv.ParseFloat(scale, 64); err != nil || f <= 0 {
+	factor, err := strconv.ParseFloat(scale, 64)
+	if err != nil || factor <= 0 {
 		return fmt.Errorf("%s is not a scale such as 1.5", scale)
 	}
-	if !sized && !m.windows() {
+	if !sized {
 		p, err := m.picture(monitor)
 		if err != nil {
 			return err
@@ -377,7 +378,12 @@ func (m machine) screen(monitor int, args []string) error {
 		}
 		w, h = p.w, p.h
 	}
-	if err := m.desktopScript("screen", strconv.Itoa(w), strconv.Itoa(h), scale, fmt.Sprintf("Virtual-%d", monitor)); err != nil {
+	if m.windows() {
+		err = m.windowsScreen(monitor, w, h, factor)
+	} else {
+		err = m.desktopScript("screen", strconv.Itoa(w), strconv.Itoa(h), scale, fmt.Sprintf("Virtual-%d", monitor))
+	}
+	if err != nil {
 		if p, e := m.picture(monitor); e == nil && m.off(monitor, p) {
 			return m.offError(monitor)
 		}
@@ -407,9 +413,6 @@ func (m machine) monitors(count string) error {
 }
 
 func (m machine) desktopScript(name string, args ...string) error {
-	if m.windows() {
-		return fmt.Errorf("niwa %s does not work on Windows", name)
-	}
 	file := "/etc/niwa/" + name
 	return m.run(append([]string{"sh", "-c", `[ -x "$0" ] || { echo "this machine has no $0" >&2; exit 1; }; exec "$0" "$@"`, file}, args...))
 }
