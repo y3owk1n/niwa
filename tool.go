@@ -190,7 +190,7 @@ func (m machine) unpack(files []string, script string) error {
 
 // script runs one of the tool's executables on this computer, with the
 // machine's name as its argument.
-func (t *tool) script(m machine, path string) (string, error) {
+func (t *tool) script(m machine, path string, env ...string) (string, error) {
 	limit := time.Duration(t.Timeout) * time.Second
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
@@ -198,7 +198,7 @@ func (t *tool) script(m machine, path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	c.Env = append(c.Env, "NIWA_RECIPE="+m.kind())
+	c.Env = append(append(c.Env, "NIWA_RECIPE="+m.kind()), env...)
 	c.WaitDelay = time.Second // what it started can keep the output open
 	out, err := c.CombinedOutput()
 	if ctx.Err() != nil {
@@ -405,9 +405,13 @@ func check(args []string, times int, again bool) error {
 				if err == nil {
 					err = t.fresh(m, tag)
 				}
+				steps, begun := "", time.Now()
+				if err == nil {
+					steps, err = os.MkdirTemp("", "niwa-steps")
+				}
 				if err == nil {
 					ran = true
-					out, err = t.script(m, filepath.Join(t.dir, t.Checks, c))
+					out, err = t.script(m, filepath.Join(t.dir, t.Checks, c), stepsFolder+"="+steps)
 					if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && exit.ExitCode() == skipped {
 						skip, err = true, nil
 					}
@@ -420,7 +424,11 @@ func check(args []string, times int, again bool) error {
 				}
 				if err != nil && ran {
 					out += t.evidence(m, c)
+					if file := story(steps, left, begun); file != "" {
+						out += "\nsee " + file
+					}
 				}
+				_ = os.RemoveAll(steps)
 				mu.Lock()
 				verdict := "PASS"
 				if skip {

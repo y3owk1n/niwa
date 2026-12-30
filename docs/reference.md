@@ -70,6 +70,11 @@ that does not fit the machine exits with 77. niwa then prints `SKIP`, and does n
 it as a failure. niwa prints the output only when a check does not pass. When a check
 starts, niwa prints a `RUN` line to stderr. Its result goes to stdout.
 
+When a check fails, `steps.txt` lists the niwa commands that it ran, with the time and
+the error of each. Next to it are pictures of the screen from just before each command
+that changes the screen, for the last 40 of them. The text that a check types is in
+there too.
+
 ## On the machine
 
 - Commands run as the user `lab`, in `/tmp` on Linux and in `C:\Users\lab` on
@@ -112,5 +117,5 @@ script.
 | `~/.niwa/replaced` | A machine that `niwa create --again` is about to replace |
 | `~/.niwa/locks` | One lock file for each machine |
 | `~/.niwa/cache/IMAGE` | The packages that builds downloaded, for the next build of the same image. niwa deletes each one after 30 days, and you can delete all of them. |
-| `~/.niwa/failed/NAME/MACHINE/CHECK` | A screenshot of each monitor and the output of the last `niwa app`, from the last time that this check failed |
+| `~/.niwa/failed/NAME/MACHINE/CHECK` | A screenshot of each monitor, the output of the last `niwa app`, and the steps with their pictures, from the last time that this check failed |
 | `~/Library/Caches/lima`, or `~/.cache/lima` on Linux | The images that Lima downloaded |

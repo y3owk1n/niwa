@@ -31,7 +31,11 @@ func main() {
 func run(args []string) error {
 	root := commands()
 	root.SetArgs(args)
-	return root.Execute()
+	step := newStep(args)
+	root.PersistentPreRun = step.look
+	err := root.Execute()
+	step.end(err)
+	return err
 }
 
 func commands() *cobra.Command {

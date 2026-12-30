@@ -84,10 +84,18 @@ func (m machine) picture(monitor int) (p picture, err error) {
 	if err != nil {
 		return p, err
 	}
+	return readPPM(b)
+}
+
+func (p picture) header() string { return fmt.Sprintf("P6\n%d %d\n255\n", p.w, p.h) }
+
+func (p picture) ppm() []byte { return append([]byte(p.header()), p.rgb...) }
+
+func readPPM(b []byte) (p picture, err error) {
 	if _, err := fmt.Fscanf(bytes.NewReader(b), "P6\n%d %d", &p.w, &p.h); err != nil {
 		return p, fmt.Errorf("read the screenshot from QEMU: %w", err)
 	}
-	header := fmt.Sprintf("P6\n%d %d\n255\n", p.w, p.h)
+	header := p.header()
 	if !bytes.HasPrefix(b, []byte(header)) || len(b) != len(header)+p.w*p.h*3 {
 		return p, errors.New("QEMU wrote a screenshot that niwa cannot read")
 	}

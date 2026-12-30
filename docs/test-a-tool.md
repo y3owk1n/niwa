@@ -171,8 +171,10 @@ niwa quit "$1" hello
 
 ## Find out why a check fails
 
-When a check fails, niwa prints the paths of a screenshot of each monitor and of the
-output of the last `niwa app`. To look closer:
+When a check fails, niwa prints the paths of a screenshot of each monitor, of the
+output of the last `niwa app`, and of `steps.txt`. That file lists the niwa commands of
+the check, with a picture of the screen before each click, key, or other change. To look
+closer:
 
 1. Run that check on one machine.
 
