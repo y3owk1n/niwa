@@ -85,6 +85,15 @@ breaks a key of `niwa.toml`, a command, or an input of `action.yml`. Never delet
   them. The kernel then copies a buffer that is not drawn yet, and the screen of QEMU
   stays one change behind. `LP_NUM_THREADS=0` in `parts/tty.sh` prevents it.
 - **Set the clock after a reset.** The clock restarts at the time of the save.
+- **Leave no job of the system to a reset.** The new time starts every job that was due
+  since the save. A day after its build, Windows kept four processors busy for 16
+  seconds after each reset. `reset` stops the timers of Linux, and `quietWindows` turns
+  the jobs of Windows off.
+- **Keep the saved state of Windows small.** A reset loads all of it. Windows fills its
+  free memory with files, so `quietWindows` empties that cache. A reset then takes 4
+  seconds and not 10.
+- **Change `finished` with `finish`.** Each machine is then saved again at its next
+  start, without a new build.
 - **Retry the first click after a login.** The desktop can lose it.
 - **Wait before you touch GNOME's overview.** If you close it during the
   login animation, GNOME ignores all input until the next login.

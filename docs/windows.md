@@ -61,5 +61,6 @@ machines = ["fedora", "windows"]
 - **A click on the second monitor comes from a program.** On the first one, and on
   Linux, it comes from the machine's mouse. A tool can tell the two apart. `move`,
   `drag`, and the other clicks do not work on the second monitor.
-- **Windows Update is off**, because its downloads would start again after every
-  reset.
+- **Windows does nothing by itself.** Windows Update, the scheduled tasks of Windows,
+  and the scans that Defender plans are off, because they would start again after every
+  reset. Defender still looks at each file that opens. A task that your tool adds runs.
