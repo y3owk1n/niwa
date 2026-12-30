@@ -1,0 +1,47 @@
+name: qemu
+
+# Publishes the QEMU that niwa uses on Linux as the release qemu-VERSION. Start it by
+# hand after a change to qemu/build.sh, then update .oku/qemu.toml.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker run --rm -v "$PWD/qemu:/qemu:ro" -v "$PWD/out:/out" alpine:3.25 sh /qemu/build.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.os }}
+          path: out/*
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: out
+          merge-multiple: true
+      - run: cd out && sha256sum *.tar.* > SHA256SUMS && cat SHA256SUMS
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: out/*.tar.*
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^qemu=\([0-9.]*\) .*/\1/p' qemu/build.sh)
+          gh release create "qemu-$version" out/* --target "$GITHUB_SHA" --latest=false --title "QEMU $version for niwa on Linux" \
+            --notes "Programs that need no library, built by [qemu/build.sh](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/qemu/build.sh) from the sources below. oku installs them with niwa."
