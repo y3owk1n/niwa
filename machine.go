@@ -1191,6 +1191,7 @@ func listMachines() error {
 	if err != nil {
 		return err
 	}
+	old := 0
 	for _, m := range names {
 		note, building := m.outdated(), false
 		if done, err := m.built(); err == nil && !done {
@@ -1204,6 +1205,9 @@ func listMachines() error {
 		if building {
 			note = "  another niwa builds it"
 		} else if note != "" {
+			if m.kind() == string(m) {
+				old++
+			}
 			note = "  " + note + ", run: " + m.rebuild()
 		}
 		if dir, name := m.owner(); dir != "" {
@@ -1213,7 +1217,25 @@ func listMachines() error {
 		}
 		fmt.Printf("%-16s %-8s %5.1f GB%s\n", m, state[m], float64(diskUse(m.dir()))/1e9, note)
 	}
+	if old > 1 {
+		fmt.Fprintln(os.Stderr, "build all of these again with: niwa create --outdated")
+	}
 	return nil
+}
+
+// outdated names the machines that niwa list says to build again. A copy is made again
+// from its original, so it is not among them.
+func outdated() (names []string, err error) {
+	all, _, err := status()
+	for _, m := range all {
+		if m.kind() != string(m) {
+			continue
+		}
+		if done, err := m.built(); m.outdated() != "" || err == nil && !done {
+			names = append(names, string(m))
+		}
+	}
+	return names, err
 }
 
 // downAll stops every machine that runs, except those that a niwa works on.
