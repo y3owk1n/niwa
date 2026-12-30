@@ -869,7 +869,9 @@ func (m machine) tags() ([]string, error) {
 func (m machine) reset(tag string) error {
 	var err error
 	if m.running() {
-		err = m.lima("snapshot", "apply", string(m), "--tag", tag)
+		if err = m.lima("snapshot", "apply", string(m), "--tag", tag); err == nil {
+			err = m.tell("cont") // a save or a copy that was cut off leaves it paused
+		}
 	} else {
 		// The disk lost power when the machine stopped. Loading the state needs no
 		// boot from it, and is faster.
