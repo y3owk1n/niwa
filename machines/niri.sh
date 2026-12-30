@@ -1,6 +1,6 @@
 # niri on Fedora 44. It has one monitor.
 # image: fedora-44
-# parts: linux desktop fedora desktop-fedora tty wayland
+# parts: linux desktop fedora desktop-fedora tty wayland no-pointer
 # desktop: yes
 dnf install -y -q niri cage xwayland-satellite wlr-randr foot grim wtype mousepad
 # On a screen of its own, niri does not draw without a GPU. As a window it does, and
@@ -20,6 +20,9 @@ hotkey-overlay {
 }
 animations {
     off
+}
+cursor {
+    xcursor-theme "niwa"
 }
 binds {
     Mod+Q { close-window; }

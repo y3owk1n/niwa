@@ -1,6 +1,6 @@
 # COSMIC on Fedora 44.
 # image: fedora-44
-# parts: linux desktop fedora desktop-fedora tty autostart wayland
+# parts: linux desktop fedora desktop-fedora tty autostart wayland no-pointer
 # desktop: yes
 dnf install -y -q cosmic-session cosmic-comp cosmic-panel cosmic-files cosmic-edit cosmic-randr xdg-desktop-portal-cosmic
 echo cosmic > /etc/niwa/desktop
@@ -15,6 +15,7 @@ X
 cat > /usr/local/bin/cosmic-comp <<'X'
 #!/bin/sh
 sudo chrt --rr --pid 1 $$
+export XCURSOR_THEME=niwa
 exec taskset -c 0 /usr/bin/cosmic-comp "$@"
 X
 chmod 755 /usr/local/bin/cosmic-comp
