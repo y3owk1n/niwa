@@ -41,4 +41,5 @@ jobs:
           path: ${{ matrix.path }}
           args: ${{ matrix.args }}
           cache: ${{ matrix.cache || 'true' }}
+          save-cache: ${{ github.ref == 'refs/heads/main' }} # a copy for each PR goes past 10 GB
           artifact: failed-${{ strategy.job-index }}
