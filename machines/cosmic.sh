@@ -10,10 +10,11 @@ cosmic-randr mode "${4:-Virtual-1}" "$1" "$2" --scale "$3"
 X
 # COSMIC draws each monitor in a thread of its own, and Mesa's software renderer
 # crashes when one starts to draw before another is done. On one processor, with this
-# policy, a thread keeps running until it waits for something.
+# policy, a thread keeps running until it waits for something, or for 100 ms. With no
+# limit, a thread that waits for another in a loop would stop COSMIC forever.
 cat > /usr/local/bin/cosmic-comp <<'X'
 #!/bin/sh
-sudo chrt --fifo --pid 1 $$
+sudo chrt --rr --pid 1 $$
 exec taskset -c 0 /usr/bin/cosmic-comp "$@"
 X
 chmod 755 /usr/local/bin/cosmic-comp
