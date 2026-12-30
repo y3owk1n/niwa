@@ -10,7 +10,6 @@ import (
 	"image"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -212,8 +211,7 @@ func (m machine) desktopScript(name string, args ...string) error {
 	return m.run(append([]string{"sh", "-c", `[ -x "$0" ] || { echo "this machine has no $0" >&2; exit 1; }; exec "$0" "$@"`, file}, args...))
 }
 
-// view opens the live screen in the Mac's Screen Sharing app, with a password
-// that is new each time.
+// view opens the live screen in a VNC app, with a password that is new each time.
 func (m machine) view() error {
 	q, err := m.qmp()
 	if err != nil {
@@ -232,5 +230,5 @@ func (m machine) view() error {
 	if err := json.Unmarshal(b, &vnc); err != nil {
 		return err
 	}
-	return exec.Command("open", "vnc://:"+password+"@"+vnc.Host+":"+vnc.Service).Run()
+	return openScreen(vnc.Host+":"+vnc.Service, password)
 }

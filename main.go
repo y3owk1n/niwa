@@ -200,7 +200,7 @@ func commands() *cobra.Command {
 		waiting(onMonitor(onMachine("find MACHINE RRGGBB", "Print where a colour is on the screen, as X Y WIDTH HEIGHT", func(m machine, args []string) error {
 			return m.find(monitor, args[0], limit())
 		})), "the colour is there and stands still"),
-		onMachine("view MACHINE", "Watch and use the screen from the Mac", func(m machine, _ []string) error { return m.view() }),
+		onMachine("view MACHINE", "Watch and use the screen from this computer", func(m machine, _ []string) error { return m.view() }),
 		onMachine("monitors MACHINE [1|2]", "Use one monitor or two, or list them", func(m machine, args []string) error {
 			if len(args) == 0 {
 				return m.listMonitors()

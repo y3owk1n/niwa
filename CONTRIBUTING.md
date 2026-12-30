@@ -2,7 +2,8 @@
 
 ## Set up
 
-You need a Mac with Apple silicon and [oku](https://github.com/y3owk1n/oku).
+You need [oku](https://github.com/y3owk1n/oku), and a Mac with Apple silicon or
+[Linux with KVM](docs/linux.md).
 
 ```sh
 git clone https://github.com/y3owk1n/niwa
@@ -20,7 +21,8 @@ folder. `just build` writes `bin/niwa`.
 1. Run `just check`. It checks the format, runs the linter and the tests, and
    builds niwa. CI runs the same command.
 2. Run `just e2e`. It builds the plain Fedora machine and tests a small tool on
-   it. CI does not do this, because it runs on Linux.
+   it. CI does the same on Linux, and also runs the checks of `examples/window` on
+   Sway.
 3. If you changed a desktop machine, run `niwa create --again` for it, and look at
    the result with `niwa shot`.
 

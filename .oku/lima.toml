@@ -17,3 +17,15 @@ match = { os = "darwin", arch = "arm64" }
 url = "https://github.com/lima-vm/lima/releases/download/v{{version}}/lima-{{version}}-Darwin-arm64.tar.gz"
 sha256_url = "https://github.com/lima-vm/lima/releases/download/v{{version}}/SHA256SUMS"
 bin = ["bin/limactl"]
+
+[[artifact]]
+match = { os = "linux", arch = "arm64" }
+url = "https://github.com/lima-vm/lima/releases/download/v{{version}}/lima-{{version}}-Linux-aarch64.tar.gz"
+sha256_url = "https://github.com/lima-vm/lima/releases/download/v{{version}}/SHA256SUMS"
+bin = ["bin/limactl"]
+
+[[artifact]]
+match = { os = "linux", arch = "amd64" }
+url = "https://github.com/lima-vm/lima/releases/download/v{{version}}/lima-{{version}}-Linux-x86_64.tar.gz"
+sha256_url = "https://github.com/lima-vm/lima/releases/download/v{{version}}/SHA256SUMS"
+bin = ["bin/limactl"]

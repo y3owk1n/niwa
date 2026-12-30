@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -37,6 +38,12 @@ func home() string {
 
 func (m machine) dir() string { return filepath.Join(home(), "lima", string(m)) }
 
+// arch is what QEMU and Lima call the processor of this computer. A machine has the
+// same one, because everything else is slow.
+var arch = map[string]string{"arm64": "aarch64", "amd64": "x86_64"}[runtime.GOARCH]
+
+var qemuProgram = "qemu-system-" + arch
+
 func (m machine) exists() bool {
 	_, err := os.Stat(filepath.Join(m.dir(), "lima.yaml"))
 	return err == nil
@@ -56,7 +63,10 @@ func (m machine) lima(args ...string) error { return m.limaQEMU("", args...) }
 func (m machine) limaQEMU(options string, args ...string) error {
 	c := limactl(append([]string{"--tty=false"}, args...)...)
 	if options != "" {
-		c.Env = append(c.Env, "QEMU_SYSTEM_AARCH64=qemu-system-aarch64 "+options)
+		if err := hostReady(); err != nil {
+			return err
+		}
+		c.Env = append(c.Env, "QEMU_SYSTEM_"+strings.ToUpper(arch)+"="+qemuProgram+" "+options)
 	}
 	out, err := c.CombinedOutput()
 	if err == nil {
@@ -184,6 +194,9 @@ func readRecipe(name string) ([]byte, error) {
 	return own, ownErr
 }
 
+// imageAMD64 is the header of the image for x86-64, where the other one does not fit.
+const imageAMD64 = "image-amd64"
+
 // header reads a comment such as "# image: fedora-44".
 func header(script, name string) string {
 	if f := regexp.MustCompile(`(?m)^# ` + name + `: (.*)$`).FindStringSubmatch(script); f != nil {
@@ -205,7 +218,13 @@ func (m machine) recipe() (r recipe, err error) {
 		return r, err
 	}
 	r.script = string(b)
-	r.image, r.parts, r.desktop = header(r.script, "image"), strings.Fields(header(r.script, "parts")), header(r.script, "desktop") == "yes"
+	r.image = header(r.script, "image")
+	if other := header(r.script, imageAMD64); other != "" && runtime.GOARCH == "amd64" {
+		r.image = other
+	} else if other != "" { // it makes no difference here, so its change needs no new build
+		r.script = strings.Replace(r.script, "# "+imageAMD64+": "+other+"\n", "", 1)
+	}
+	r.parts, r.desktop = strings.Fields(header(r.script, "parts")), header(r.script, "desktop") == "yes"
 	return r, nil
 }
 
@@ -305,8 +324,14 @@ func (m machine) build(replace bool) error {
 		if i, err := os.Stat(r.image); err != nil || i.IsDir() {
 			return errors.New("set NIWA_WINDOWS_ISO to the path of the Windows installer, see docs/windows.md in the niwa repo")
 		}
+		if runtime.GOARCH != "arm64" {
+			return errors.New("the windows machine is Windows for ARM, and this computer has an x86-64 processor, so niwa cannot run it yet")
+		}
 		config, limit, options = fmt.Sprintf(windowsTemplate, r.image), "60m", windowsInstall
 		root = `powershell -NoProfile -ExecutionPolicy Bypass -Command "iex ([Console]::In.ReadToEnd())"`
+	}
+	if err := errors.Join(hostReady(), qemuSaves()); err != nil {
+		return err
 	}
 	if replace {
 		if err := m.setAside(); err != nil {
@@ -469,10 +494,32 @@ func (m machine) sources() (sum, qemu string, err error) {
 }
 
 var qemuVersion = sync.OnceValues(func() (string, error) {
-	out, err := exec.Command("qemu-system-aarch64", "--version").Output()
+	out, err := exec.Command(qemuProgram, "--version").Output()
 	first, _, _ := strings.Cut(string(out), "\n")
 	return first, err
 })
+
+var qemuNumber = regexp.MustCompile(`version ([0-9]+)\.([0-9]+)`)
+
+// qemuSaves returns an error for a QEMU that cannot load all that it saved. When it
+// saves or loads a second monitor, QEMU 9.2 to 11.1 picks the format by a byte of
+// another field, and one in 16 times the two do not match.
+func qemuSaves() error {
+	v, err := qemuVersion()
+	if err != nil {
+		return fmt.Errorf("find out the version of QEMU: %w", err)
+	}
+	n := qemuNumber.FindStringSubmatch(v)
+	if n == nil {
+		return nil
+	}
+	major, _ := strconv.Atoi(n[1])
+	minor, _ := strconv.Atoi(n[2])
+	if at := major*100 + minor; at < 902 || at >= 1102 {
+		return nil
+	}
+	return fmt.Errorf("QEMU %s.%s sometimes cannot load a machine that it saved, install 11.2 or newer, see docs/linux.md in the niwa repo", n[1], n[2])
+}
 
 func (m machine) sign() error {
 	sum, qemu, err := m.sources()

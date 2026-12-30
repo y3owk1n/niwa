@@ -1,18 +1,40 @@
-# QEMU for Macs with Apple silicon. The project publishes no Mac build, so this
-# takes Homebrew's packages of it and of the libraries it needs. Homebrew itself
-# is not used. Each line of the list is a package, its path in Homebrew's
-# registry, and the sha256 of the download. Update all the lines together.
+# The QEMU project publishes no programs. For Linux, this takes the ones that niwa
+# builds with qemu/build.sh, which need no library. Many distributions have a QEMU
+# that niwa cannot use, see qemuSaves in machine.go.
+#
+# For Macs with Apple silicon, it takes Homebrew's packages of QEMU and of the
+# libraries it needs. Homebrew itself is not used. Each line of the list is a
+# package, its path in Homebrew's registry, and the sha256 of the download. Update
+# all the lines together.
 [package]
 name = "qemu"
 description = "Machine emulator that runs niwa's machines"
 homepage = "https://www.qemu.org"
 license = "GPL-2.0-only"
+signer_workflow = "y3owk1n/niwa/.github/workflows/qemu.yml"
+attestations = true
 
 [version]
 value = "11.2.0"
 
+[[artifact]]
+match = { os = "linux", arch = "amd64" }
+url = "https://github.com/y3owk1n/niwa/releases/download/qemu-{{version}}/qemu-x86_64.tar.gz"
+sha256_url = "https://github.com/y3owk1n/niwa/releases/download/qemu-{{version}}/SHA256SUMS"
+strip = 1
+bin = ["bin/qemu-system-x86_64", "bin/qemu-img"]
+share = ["share/qemu"] # the firmware, which Lima looks for beside bin
+
+[[artifact]]
+match = { os = "linux", arch = "arm64" }
+url = "https://github.com/y3owk1n/niwa/releases/download/qemu-{{version}}/qemu-aarch64.tar.gz"
+sha256_url = "https://github.com/y3owk1n/niwa/releases/download/qemu-{{version}}/SHA256SUMS"
+strip = 1
+bin = ["bin/qemu-system-aarch64", "bin/qemu-img"]
+share = ["share/qemu"] # the firmware, which Lima looks for beside bin
+
 [host]
-xcode-clt = { path = "/Library/Developer/CommandLineTools/usr/bin/install_name_tool", install = "xcode-select --install" }
+xcode-clt = { path = "/Library/Developer/CommandLineTools/usr/bin/install_name_tool", install = "xcode-select --install", when = { os = "darwin" } }
 
 [build]
 when = { os = "darwin", arch = "arm64" }

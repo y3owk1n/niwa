@@ -1,6 +1,7 @@
 # Test on Windows
 
-niwa runs Windows 11 for ARM without a window, and drives it as it drives Linux.
+niwa runs Windows 11 for ARM without a window, and drives it as it drives Linux. It
+needs a computer with an ARM64 processor, such as a Mac.
 
 ## Build the machine
 

@@ -131,7 +131,7 @@ verified = 'checksum-file'
 [[package]]
 name = 'lima'
 ref = './.oku/lima.toml'
-manifest_sha256 = '4d00f3c82f663ed00751c59761877a91efd5e36a62a41ba255039c34db92a5ae'
+manifest_sha256 = '8b892eadaa4dfaaa34ecf78c2aa8719f14079e3725bd87ee65276a11e0d7c102'
 version = '2.3.2'
 signer_workflow = 'lima-vm/lima/.github/workflows/release.yml'
 tag = 'v2.3.2'
@@ -143,13 +143,26 @@ url = 'https://github.com/lima-vm/lima/releases/download/v2.3.2/lima-2.3.2-Darwi
 sha256 = '40fcf4757d218735382c25ac69b82eb6cff87e85f55eb476352372080d92cf51'
 verified = 'sigstore'
 
+[package.platform.linux-amd64-glibc]
+strategy = 'artifact'
+url = 'https://github.com/lima-vm/lima/releases/download/v2.3.2/lima-2.3.2-Linux-x86_64.tar.gz'
+sha256 = '3abeb717581deae347d8ef0ae3e27483ece12b21416000774f6865008dafe399'
+verified = 'sigstore'
+
 [[package]]
 name = 'qemu'
 ref = './.oku/qemu.toml'
-manifest_sha256 = '9f43f53555d0ef962e95979e34d1cd6fc4e16047647d45d38b3a40a89cc8073f'
+manifest_sha256 = '7896714ea85f0c9356144d325ea8023c23d67855767b22796e5bcc9dfec17f09'
 version = '11.2.0'
+signer_workflow = 'y3owk1n/niwa/.github/workflows/qemu.yml'
 
 [package.platform]
 [package.platform.darwin-arm64]
 strategy = 'build'
 impure = true
+
+[package.platform.linux-amd64-glibc]
+strategy = 'artifact'
+url = 'https://github.com/y3owk1n/niwa/releases/download/qemu-11.2.0/qemu-x86_64.tar.gz'
+sha256 = 'ba306421c63f62dc028738fd99acbe501d10d67efcda03757ba4569ea1028ad3'
+verified = 'sigstore'

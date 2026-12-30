@@ -19,6 +19,7 @@ belongs in the repo of that tool, or in its folder in `examples`.
 | How to add a machine | `docs/add-a-machine.md` |
 | Every key, header, variable, and path | `docs/reference.md` |
 | What differs on Windows | `docs/windows.md` |
+| How niwa runs on Linux and in WSL2 | `docs/linux.md` |
 | Why macOS does not work yet | `docs/macos.md` |
 
 The commands are in `main.go`, and the help comes from there. A change to a command
@@ -58,6 +59,10 @@ check on a stopped machine includes its boot, so measure speed on a running one.
   which KDE can ignore, and then waits for minutes.
 - **Rebuild the machines after a QEMU update.** A saved machine loads only in the
   QEMU build that saved it.
+- **Use QEMU 11.2 or newer.** From 9.2 to 11.1, QEMU looks for a setting of the
+  graphics card at the wrong address when it saves or loads the second monitor. The
+  byte that it finds decides the format, and one in 16 loads then fails with
+  `Section footer error`. In 11.2 it finds a byte that is always 0.
 - **Load a stopped machine with `-loadvm`.** A desktop then starts in 5 seconds, not
   30. Lima waits for its boot id in `/run/lima-boot-done`, and a saved state has an old
   one, so `markBooted` writes the new one.

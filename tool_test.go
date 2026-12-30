@@ -212,7 +212,7 @@ func TestWindowsReportsMistakes(t *testing.T) {
 func TestToolMachines(t *testing.T) {
 	t.Setenv("NIWA_HOME", t.TempDir())
 	for name, c := range map[string]struct{ file, want string }{
-		"its own machine": {"mine.sh", "limactl"}, // it was found, and Lima is asked to start it
+		"its own machine": {"mine.sh", "version of QEMU"}, // it was found, and QEMU is asked if it can run it
 		"a name niwa has": {"gnome.sh", "rename it"},
 		"no such machine": {"other.sh", "no machine named mine"},
 	} {
