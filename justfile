@@ -15,7 +15,7 @@ check:
     test -z "$(gofumpt -l .)"
     golangci-lint run
     go test ./...
-    oku manifest lint niwa-main.toml .oku/*.toml
+    oku manifest lint oku.pkg.toml niwa-main.toml .oku/*.toml
     just build
 
 # Test a small tool on the plain Fedora machine.
