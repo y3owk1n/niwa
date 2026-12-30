@@ -970,6 +970,7 @@ func (m machine) markBooted(started <-chan struct{}) {
 
 func (m machine) waitFor(limit time.Duration, script string, opts ...string) error {
 	end := time.Now().Add(limit)
+	opts = append(opts, "-o", "ConnectTimeout=5") // it tries again
 	for {
 		err := m.ssh(script, nil, io.Discard, io.Discard, opts...)
 		if err == nil || time.Now().After(end) {
@@ -980,7 +981,8 @@ func (m machine) waitFor(limit time.Duration, script string, opts ...string) err
 }
 
 func (m machine) sshArgs(more ...string) []string {
-	return append([]string{"-F", filepath.Join(m.dir(), "ssh.config"), "-o", "ConnectTimeout=5"}, append(more, "lima-"+string(m))...)
+	args := append([]string{"-F", filepath.Join(m.dir(), "ssh.config")}, more...)
+	return append(args, "-o", "ConnectTimeout=30", "lima-"+string(m)) // a busy computer can need 10 seconds
 }
 
 // ssh runs a script outside the desktop session. On Windows it runs as
