@@ -54,7 +54,8 @@ do these things:
 5. Write `/etc/niwa/screen`, which sets the size and scale of a monitor. Its
    arguments are the width, the height, the scale, and the name of the monitor,
    which is `Virtual-1` or `Virtual-2`. The parts `wayland` and `x11` have one that
-   works for most compositors and window managers.
+   works for most compositors and window managers. Its last step is `/etc/niwa/place`,
+   which puts the second monitor right of the first.
 
 When you test two monitors, `niwa click` can land on the wrong one, because some
 desktops tie the mouse to a single monitor. Then write `/etc/niwa/point`, which moves

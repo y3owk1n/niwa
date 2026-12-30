@@ -1,0 +1,18 @@
+#!/bin/bash
+# The monitors take their sizes, and stay side by side.
+set -euo pipefail
+m=$1; kind=${NIWA_RECIPE:-$m}
+[ "$kind" != windows ] || { echo "Windows has one size"; exit 77; }
+beside() { # WHEN
+  local all; all=$(niwa monitors "$m" | tr '\n' ' ')
+  read -r x y w _ _ x2 y2 _ <<<"$all"
+  [ "$x $y $x2 $y2" = "0 0 $w 0" ] || { echo "not side by side $1: $all"; exit 1; }
+}
+niwa screen "$m" 1920x1080
+[ "$kind" != niri ] || exit 0 # it has one monitor
+niwa monitors "$m" 2; sleep 1
+beside "with the second one on"
+niwa screen "$m" 1280x800 1.25 --monitor 2
+beside "after a new size for the second one"
+niwa screen "$m" 1920x1200
+beside "after a new size for the first one"

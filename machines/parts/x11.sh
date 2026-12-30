@@ -20,7 +20,13 @@ xrandr --output "$output" --mode "$1x$2" 2> /dev/null || {
     print "", w, w + 48, w + 80, w + 160, h, h + 3, h + 9, h + 46, "+hsync -vsync"}') 2> /dev/null # the other monitor can have it
   xrandr --addmode "$output" "$1x$2" && xrandr --output "$output" --mode "$1x$2" || exit
 }
+/etc/niwa/place
 echo "Xft.dpi: $(awk "BEGIN {print int(96 * $3)}")" | xrdb -merge
 E
-chmod 755 /usr/local/bin/niwa-x11 /etc/niwa/start /etc/niwa/screen
+# Puts the second monitor right of the first, because they overlap when the first one grows.
+cat > /etc/niwa/place <<'E'
+#!/bin/sh
+[ "$(/etc/niwa/layout | wc -l)" = 1 ] || xrandr --output Virtual-2 --right-of Virtual-1
+E
+chmod 755 /usr/local/bin/niwa-x11 /etc/niwa/start /etc/niwa/screen /etc/niwa/place
 echo openbox > /etc/niwa/desktop

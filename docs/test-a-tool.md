@@ -132,7 +132,8 @@ Every machine starts with one monitor, and each check starts with one again.
 	```
 
 	The desktop sees this as a new cable. The second monitor has 1024 by 768
-	pixels on Linux, and 1920 by 1080 pixels on Windows.
+	pixels on Linux, and 1920 by 1080 pixels on Windows. It is always directly to the
+	right of the first one.
 
 2. To give it a different scale, set its size and scale.
 
