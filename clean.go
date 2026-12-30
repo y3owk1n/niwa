@@ -48,7 +48,7 @@ func clean() error {
 		fmt.Printf("%6.1f GB  %s\n", float64(max(0, after-before))/1e9, what)
 		return nil
 	}
-	downloads, err := os.UserCacheDir()
+	downloads, err := limaDownloads()
 	if err != nil {
 		return err
 	}
@@ -75,7 +75,7 @@ func clean() error {
 	return errors.Join(
 		free("copies that niwa made for a project", unused, copies...),
 		free("packages that builds downloaded", os.RemoveAll, filepath.Join(home(), "cache")),
-		free("images that Lima downloaded", os.RemoveAll, filepath.Join(downloads, "lima", "download")),
+		free("images that Lima downloaded", os.RemoveAll, downloads),
 		free("copies of the Windows installer", shorten, installers...),
 		free("evidence of failed checks", os.RemoveAll, filepath.Join(home(), "failed")),
 	)
