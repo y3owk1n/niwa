@@ -129,7 +129,14 @@ Every machine starts with one monitor, and each check starts with one again.
 	niwa click "$1" 640 400 --monitor 2
 	```
 
-Most desktops open a new window on the monitor that you clicked last.
+4. Open a page on that monitor. niwa fails when the browser opens on the other one.
+
+	```sh
+	niwa open "$1" page.html --monitor 2
+	```
+
+Most desktops open a new window on the monitor that you clicked last. That also works for
+your own app.
 
 To compare a position that your tool reports with a pixel, use the output of
 `niwa monitors "$1"`. Divide the pixel by the scale, then add the `X` or `Y` of the
