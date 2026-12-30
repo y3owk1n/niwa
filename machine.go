@@ -792,11 +792,38 @@ func (m machine) app(args []string) error {
 func (m machine) appLog() []byte {
 	script := "cat /tmp/app.log"
 	if m.windows() {
-		script = `type C:\Users\lab\app.log`
+		script = `for /f "delims=" %f in (C:\niwa\app-log) do @type "%f"`
 	}
 	var out bytes.Buffer
 	_ = m.ssh(script, nil, &out, io.Discard)
 	return out.Bytes()
+}
+
+// quit ends every process of a program, and returns when they are gone. A state that is
+// saved earlier would have them still exiting.
+func (m machine) quit(program string) error {
+	if strings.ContainsAny(program, `/\"%&|<>^`) {
+		return fmt.Errorf("%s is not the name of a program, such as firefox", program)
+	}
+	var err error
+	if m.windows() {
+		if filepath.Ext(program) == "" {
+			program += ".exe"
+		}
+		if err := m.on(); err != nil {
+			return err
+		}
+		_ = m.ssh(`taskkill /f /im "`+program+`"`, nil, io.Discard, io.Discard) // it can be gone already
+		err = m.waitFor(20*time.Second, `tasklist /fo csv /nh /fi "imagename eq `+program+`" | find "," > nul && exit 1 || exit 0`)
+	} else {
+		// Linux keeps only 15 characters of a name. A program gets ten seconds to exit.
+		err = m.ssh(inSession([]string{"sh", "-c", `name=$(printf %.15s "$0"); sudo pkill -x -- "$name"
+for i in $(seq 100); do pgrep -x -- "$name" > /dev/null || exit 0; [ "$i" -lt 50 ] || sudo pkill -KILL -x -- "$name"; sleep 0.2; done; exit 1`, program}), nil, os.Stdout, os.Stderr)
+	}
+	if exit := (*exec.ExitError)(nil); errors.As(err, &exit) {
+		return fmt.Errorf("%s still runs on %s", program, m)
+	}
+	return err
 }
 
 func (m machine) shell() error {

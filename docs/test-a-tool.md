@@ -153,11 +153,11 @@ prepare = "prepare"
 niwa runs `prepare` once on each machine and saves the result. Every later check
 starts from that saved state. When you edit `prepare`, niwa runs it again.
 
-Before `prepare` ends, stop the tool and wait until it exits. Otherwise the
-saved state contains the old copy of the tool, still running.
+Before `prepare` ends, quit the tool. Otherwise the saved state contains the old copy
+of the tool, still running.
 
 ```sh
-niwa run "$1" sh -c 'pkill -x hello; while pgrep -x hello >/dev/null; do sleep 0.1; done'
+niwa quit "$1" hello
 ```
 
 ## Find out why a check fails
@@ -175,7 +175,7 @@ output of the last `niwa app`. To look closer:
 
 	```sh
 	niwa shot gnome                    # a desktop machine's screen
-	niwa run gnome cat /tmp/app.log    # the output of the last niwa app
+	niwa log gnome                     # the output of the last niwa app
 	niwa sh fedora                     # a shell
 	```
 
