@@ -4,6 +4,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"image"
 	"math"
 	"os"
 	"os/exec"
@@ -49,6 +50,7 @@ func commands() *cobra.Command {
 	}
 	var monitor, wait, times int
 	var again, all bool
+	var text string
 	// onMonitor adds --monitor to a command.
 	onMonitor := func(c *cobra.Command) *cobra.Command {
 		c.Flags().IntVar(&monitor, "monitor", 1, "the monitor, 1 or 2")
@@ -69,6 +71,25 @@ func commands() *cobra.Command {
 				return errors.New("--wait is a number of seconds")
 			}
 			return do(c, args)
+		}
+		return c
+	}
+	// byText adds --text to a command. It takes the place of the first arguments
+	// after the machine.
+	byText := func(c *cobra.Command, places int) *cobra.Command {
+		c.Flags().StringVar(&text, "text", "", "look for this text on the screen instead")
+		count := c.Args
+		c.Args = func(c *cobra.Command, args []string) error {
+			if c.Flags().Changed("text") {
+				if letters(text) == "" {
+					return errors.New("--text needs a letter or a digit")
+				}
+				args = append(slices.Clone(args), make([]string, places)...)
+			}
+			if err := count(c, args); err != nil {
+				return fmt.Errorf("%w\nor with --text TEXT after MACHINE", err)
+			}
+			return nil
 		}
 		return c
 	}
@@ -168,17 +189,27 @@ func commands() *cobra.Command {
 		verbatim(onMachine("key MACHINE KEY[+KEY]", "Press a key, such as escape or super+q", func(m machine, args []string) error {
 			return m.key(args[0])
 		})),
-		onMonitor(onMachine("click MACHINE X Y [right|middle|double]", "Click a pixel of a screenshot", func(m machine, args []string) error {
-			at, err := pixels(args[:2])
-			if err != nil {
-				return err
+		waiting(byText(onMonitor(onMachine("click MACHINE X Y [right|middle|double]", "Click a pixel of a screenshot, or a text", func(m machine, args []string) error {
+			at := []int{0, 0}
+			if text == "" {
+				if wait > 0 {
+					return errors.New("--wait needs --text")
+				}
+				var err error
+				if at, err = pixels(args[:2]); err != nil {
+					return err
+				}
+				args = args[2:]
 			}
-			kind := append(args[2:], "left")[0]
+			kind := append(args, "left")[0]
 			if !slices.Contains([]string{"left", "right", "middle", "double"}, kind) {
 				return fmt.Errorf("%s is not a click, use right, middle, or double", kind)
 			}
+			if text != "" {
+				return m.clickText(monitor, text, kind, limit())
+			}
 			return m.click(monitor, at[0], at[1], kind)
-		})),
+		})), 2), "the text is there and stands still"),
 		onMonitor(onMachine("move MACHINE X Y", "Move the pointer to a pixel", func(m machine, args []string) error {
 			at, err := pixels(args)
 			if err != nil {
@@ -215,9 +246,19 @@ func commands() *cobra.Command {
 			fmt.Println(file)
 			return moving
 		})), "nothing on the screen changes for half a second"),
-		waiting(onMonitor(onMachine("find MACHINE RRGGBB", "Print where a colour is on the screen, as X Y WIDTH HEIGHT", func(m machine, args []string) error {
-			return m.find(monitor, args[0], limit())
-		})), "the colour is there and stands still"),
+		waiting(byText(onMonitor(onMachine("find MACHINE RRGGBB", "Print where a colour or a text is on the screen, as X Y WIDTH HEIGHT", func(m machine, args []string) error {
+			var found []image.Rectangle
+			var err error
+			if text != "" {
+				found, err = m.findText(monitor, text, limit())
+			} else {
+				found, err = m.findColour(monitor, args[0], limit())
+			}
+			for _, at := range found {
+				fmt.Println(at.Min.X, at.Min.Y, at.Dx(), at.Dy())
+			}
+			return err
+		})), 1), "it is there and stands still"),
 		onMachine("view MACHINE", "Watch and use the screen from this computer", func(m machine, _ []string) error { return m.view() }),
 		onMachine("monitors MACHINE [1|2]", "Use one monitor or two, or list them", func(m machine, args []string) error {
 			if len(args) == 0 {

@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -74,33 +75,44 @@ func (m machine) picture(monitor int) (p picture, err error) {
 	return p, nil
 }
 
-// find prints where a colour is on a monitor, as X Y WIDTH HEIGHT in pixels. It
-// tries again until the limit. With a limit, the colour must also stand still,
-// because a new window can move.
-func (m machine) find(monitor int, colour string, limit time.Duration) error {
+// findColour returns the box around every pixel of a colour.
+func (m machine) findColour(monitor int, colour string, limit time.Duration) ([]image.Rectangle, error) {
 	want, err := hex.DecodeString(colour)
 	if err != nil || len(want) != 3 {
-		return fmt.Errorf("%s is not a colour such as ff00ff", colour)
+		return nil, fmt.Errorf("%s is not a colour such as ff00ff", colour)
 	}
-	var last image.Rectangle
+	return m.find(monitor, "the colour "+colour, limit, func(p picture) (found []image.Rectangle, err error) {
+		if at := p.locate(want); !at.Empty() {
+			found = append(found, at)
+		}
+		return found, nil
+	})
+}
+
+// find looks at a monitor, and tries again until the limit. With a limit, what it
+// finds must also stand still, because a new window can move.
+func (m machine) find(monitor int, what string, limit time.Duration, look func(picture) ([]image.Rectangle, error)) ([]image.Rectangle, error) {
+	var last []image.Rectangle
 	for end := time.Now().Add(limit); ; time.Sleep(200 * time.Millisecond) {
 		p, err := m.picture(monitor)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		at := p.locate(want)
-		if !at.Empty() && (limit == 0 || at == last) {
-			fmt.Println(at.Min.X, at.Min.Y, at.Dx(), at.Dy())
-			return nil
+		found, err := look(p)
+		if err != nil {
+			return nil, err
 		}
-		if last = at; !time.Now().Before(end) {
+		if len(found) > 0 && (limit == 0 || slices.Equal(found, last)) {
+			return found, nil
+		}
+		if last = found; !time.Now().Before(end) {
 			break
 		}
 	}
-	if !last.Empty() {
-		return fmt.Errorf("the colour %s on monitor %d of %s keeps moving", colour, monitor, m)
+	if len(last) > 0 {
+		return nil, fmt.Errorf("%s on monitor %d of %s keeps moving", what, monitor, m)
 	}
-	return fmt.Errorf("monitor %d of %s shows nothing in the colour %s", monitor, m, colour)
+	return nil, fmt.Errorf("monitor %d of %s does not show %s", monitor, m, what)
 }
 
 // still waits until the screen does not change for half a second.
@@ -182,6 +194,15 @@ func (p picture) locate(want []byte) (found image.Rectangle) {
 		}
 	}
 	return found
+}
+
+func (p picture) image() *image.RGBA {
+	to := image.NewRGBA(image.Rect(0, 0, p.w, p.h))
+	for i := range p.w * p.h {
+		copy(to.Pix[i*4:], p.rgb[i*3:i*3+3])
+		to.Pix[i*4+3] = 255
+	}
+	return to
 }
 
 // A box is a monitor's place on the desktop, in the desktop's own units.
