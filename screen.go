@@ -120,6 +120,58 @@ func (m machine) still(monitor int, limit time.Duration) error {
 	}
 }
 
+var errNothingNew = errors.New("nothing new on the screen")
+
+// opens starts something, and waits until it shows on a monitor. With no limit it
+// does not wait.
+func (m machine) opens(limit time.Duration, start func() error) error {
+	if limit == 0 {
+		return start()
+	}
+	look := func() (all [2]picture, err error) {
+		all[0], err = m.picture(1)
+		all[1], _ = m.picture(2) // it can be off
+		return all, err
+	}
+	before, err := look()
+	if err != nil {
+		return err
+	}
+	if err := start(); err != nil {
+		return err
+	}
+	last := before
+	for end := time.Now().Add(limit); ; time.Sleep(300 * time.Millisecond) {
+		now, err := look()
+		if err != nil {
+			return err
+		}
+		for i := range now {
+			if now[i].differs(before[i]) && !now[i].differs(last[i]) {
+				return nil
+			}
+		}
+		if last = now; time.Now().After(end) {
+			return fmt.Errorf("%w of %s after %s", errNothingNew, m, limit)
+		}
+	}
+}
+
+// differs reports whether more than 1% of the pixels are not the same. A clock or a
+// cursor changes less.
+func (p picture) differs(from picture) bool {
+	if p.w != from.w || p.h != from.h {
+		return true
+	}
+	changed := 0
+	for i := 0; i < len(p.rgb); i += 3 {
+		if p.rgb[i] != from.rgb[i] || p.rgb[i+1] != from.rgb[i+1] || p.rgb[i+2] != from.rgb[i+2] {
+			changed++
+		}
+	}
+	return changed > p.w*p.h/100
+}
+
 // locate returns the smallest box around every pixel of the colour.
 func (p picture) locate(want []byte) (found image.Rectangle) {
 	for y := range p.h {

@@ -17,13 +17,13 @@ covers what the commands read, write, and assume.
 | `niwa down` | Turns the machine off at once. Only saved states remain. `--all` turns off every machine that no other niwa uses. |
 | `niwa clean` | Deletes the packages and images that were downloaded for a build, all but the start of the installer that a finished Windows machine keeps, and `~/.niwa/failed`. Machines and their saved states stay. Prints how much more space is free. That can be less than the size of the files, because a copy on a Mac can share its space with the original. The next build downloads again. Your own Lima machines share the images. |
 | `niwa run` | Exits with the exit code of the command. `--wait 10`, before the name of the machine, repeats the command for 10 seconds until it succeeds. The command then gets no input, and niwa prints only its last output. |
-| `niwa app` | Writes the output of the program to `/tmp/app.log` on the machine, or to `C:\Users\lab\app.log` on Windows. |
+| `niwa app` | Writes the output of the program to `/tmp/app.log` on the machine, or to `C:\Users\lab\app.log` on Windows. With `--wait 10`, before the name of the machine, waits up to 10 seconds until more than 1% of a monitor changes and then stands still for a moment. When nothing does, fails and prints the end of that output. |
 | `niwa type` | Types the characters of a US keyboard. |
 | `niwa key` | Takes `escape`, `enter`, `space`, `tab`, `shift`, `ctrl`, `alt`, `super`, letters, digits, and the other [QEMU key names](https://www.qemu.org/docs/master/interop/qemu-qmp-ref.html). |
 | `niwa click` | Clicks with the left button, unless `right`, `middle`, or `double` follows the pixel. |
 | `niwa drag` | Holds the left button, and moves in ten steps. |
 | `niwa scroll` | Turns the wheel by one step when you name no number. |
-| `niwa shot` | Saves to `MACHINE.png` when you name no file. The name must end in `.png`. With `--wait 10`, first waits up to 10 seconds until nothing changes for half a second. A cursor that blinks counts as a change, and niwa then saves the screenshot and fails. |
+| `niwa shot` | Saves to `MACHINE.png` when you name no file. The name must end in `.png`. With `--wait 10`, first waits up to 10 seconds until nothing changes for half a second. The screen also stands still before a program opens, so start the program with `niwa app --wait 10`. A cursor that blinks counts as a change, and niwa then saves the screenshot and fails. |
 | `niwa find` | Prints the smallest box around every pixel that has exactly this colour. Fails when there is none. With `--wait 10`, tries for 10 seconds until the box is there and stands still. |
 | `niwa view` | Opens the first monitor in the Screen Sharing app of a Mac. On Linux, prints its VNC address and password, and opens the app that the desktop has for such addresses, if any. |
 | `niwa monitors` | Without a number, prints `X Y WIDTH HEIGHT SCALE` of each monitor. The first four are in the units of the desktop. The scale is the number of screenshot pixels in one unit. |

@@ -142,7 +142,13 @@ func commands() *cobra.Command {
 			}
 			return m.run(args)
 		})), "the command succeeds, and to show only its last output"),
-		verbatim(onMachine("app MACHINE PROGRAM...", "Start a program in the desktop session and leave it running", machine.app)),
+		waiting(verbatim(onMachine("app MACHINE PROGRAM...", "Start a program in the desktop session and leave it running", func(m machine, args []string) error {
+			err := m.opens(limit(), func() error { return m.app(args) })
+			if errors.Is(err, errNothingNew) {
+				err = fmt.Errorf("%w\n%s", err, tail(m.appLog(), 10))
+			}
+			return err
+		})), "the program shows something on the screen"),
 		onMachine("sh MACHINE", "Open a shell in the desktop session", func(m machine, _ []string) error { return m.shell() }),
 		verbatim(onMachine("type MACHINE TEXT...", "Type on the machine's keyboard", func(m machine, args []string) error {
 			return m.typeText(strings.Join(args, " "))
