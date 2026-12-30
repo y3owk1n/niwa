@@ -84,6 +84,7 @@ func commands() *cobra.Command {
 	create.PreRun = func(_ *cobra.Command, args []string) { several = len(args) > 1 }
 	create.Flags().BoolVar(&again, "again", false, "delete a machine that exists first")
 	down := locked("down MACHINE...", "Stop machines, and drop what changed since they were saved", machine.discard)
+	down.SuggestFor = []string{"stop"}
 	down.Flags().BoolVar(&all, "all", false, "stop every machine that no other niwa uses")
 	named, downNamed := down.Args, down.RunE
 	down.Args = func(c *cobra.Command, args []string) error {
@@ -149,6 +150,14 @@ func commands() *cobra.Command {
 			}
 			return err
 		})), "the program shows something on the screen"),
+		onMachine("log MACHINE", "Print what the last niwa app wrote", func(m machine, _ []string) error {
+			if err := m.on(); err != nil {
+				return err
+			}
+			_, err := os.Stdout.Write(m.appLog())
+			return err
+		}),
+		onMachine("quit MACHINE PROGRAM", "End a program, and wait until it is gone", func(m machine, args []string) error { return m.quit(args[0]) }),
 		onMachine("sh MACHINE", "Open a shell in the desktop session", func(m machine, _ []string) error { return m.shell() }),
 		verbatim(onMachine("type MACHINE TEXT...", "Type on the machine's keyboard", func(m machine, args []string) error {
 			return m.typeText(strings.Join(args, " "))

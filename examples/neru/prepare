@@ -8,15 +8,15 @@ if [ "$m" = windows ]; then
   # Edge is slow, so that happens here too.
   niwa run "$m" neru config init >/dev/null
   start_neru; open_form; settled_hints >/dev/null
-  niwa run "$m" cmd /c 'taskkill /f /im msedge.exe & taskkill /f /im neru.exe' >/dev/null
-  while niwa run "$m" cmd /c 'tasklist | findstr /i "neru.exe msedge.exe"' >/dev/null; do sleep 0.2; done
+  niwa quit "$m" msedge; niwa quit "$m" neru
   exit
 fi
 if [ "$m" = gnome ]; then
   # GNOME loads the extension at login only, so install it and log in again.
   id=neru@y3owk1n.github.io
   start_neru; sleep 1
-  niwa run "$m" sh -c "pkill -x neru; gsettings set org.gnome.shell enabled-extensions \"['$id']\"; rm /tmp/session.env; sudo systemctl restart gdm"
+  niwa quit "$m" neru
+  niwa run "$m" sh -c "gsettings set org.gnome.shell enabled-extensions \"['$id']\"; rm /tmp/session.env; sudo systemctl restart gdm"
   for _ in $(seq 60); do niwa run "$m" sh -c "test -s /tmp/session.env && gnome-extensions info $id | grep -q 'State: ACTIVE'" 2>/dev/null && break; sleep 0.5; done
   sleep 1
 fi
@@ -35,4 +35,4 @@ if [ "$m" = gnome ] || [ "$m" = kde ] || [ "$m" = cosmic ]; then
   approved || { niwa shot "$m" "$PWD/build/prepare-$m.png"; echo "the prompt was not approved"; exit 1; }
 fi
 # Saved while Neru is still exiting, it would block the next start.
-niwa run "$m" sh -c 'pkill -x neru; while pgrep -x neru >/dev/null; do sleep 0.1; done'
+niwa quit "$m" neru

@@ -8,7 +8,7 @@ start_neru() {
   niwa app "$m" neru launch
   niwa run --wait 10 "$m" neru status >/dev/null 2>&1 && return
   echo "neru did not start"
-  if [ "$m" = windows ]; then niwa run "$m" cmd /c 'type C:\Users\lab\app.log'; else niwa run "$m" head -c 600 /tmp/app.log; fi
+  niwa log "$m" | head -c 600
   exit 1
 }
 open_form() { # [PAGE]

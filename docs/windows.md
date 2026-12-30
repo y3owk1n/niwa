@@ -51,12 +51,11 @@ machines = ["fedora", "windows"]
   that file to `files`.
 - **Commands run without administrator rights.** Put `sudo` in front of a command
   that needs them. It asks for nothing.
-- **You cannot replace a program that is running.** Stop it with
-  `niwa run windows taskkill /f /im hello.exe` before `niwa push windows`, and at
-  the end of a `prepare` script.
+- **You cannot replace a program that is running.** Run `niwa quit windows hello` before
+  `niwa push windows`, and at the end of a `prepare` script.
 - **A second app gets its own log.** When an earlier app still writes to
   `C:\Users\lab\app.log`, the next one writes to `app-NUMBER.log` in the same
-  folder.
+  folder. `niwa log` prints the last one.
 - **The screen is 1920 by 1080 pixels, at 100% scale.** `niwa screen` cannot change
   it.
 - **A click on the second monitor comes from a program.** On the first one, and on
