@@ -352,6 +352,7 @@ func check(args []string, times int) error {
 			return fmt.Errorf("%w\nthe checks are: %s", err, strings.Join(all, ", "))
 		}
 	}
+	kinds := names
 	names = slices.Repeat(names, times)
 	for _, name := range machines {
 		if why := machine(name).outdated(); why != "" {
@@ -364,6 +365,7 @@ func check(args []string, times int) error {
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	failed := 0
+	verdicts := map[[2]string][]string{} // of a machine and a check
 	room, total := newRoom(), 0
 	for _, name := range machines {
 		total += machine(name).memory()
@@ -413,6 +415,7 @@ func check(args []string, times int) error {
 					failed++
 					out = strings.TrimSpace(out + "\n" + err.Error())
 				}
+				verdicts[[2]string{name, c}] = append(verdicts[[2]string{name, c}], verdict)
 				fmt.Printf("%s  %-16s %-18s %5.1fs\n", verdict, name, c, time.Since(start).Seconds())
 				if verdict != "PASS" && out != "" {
 					fmt.Println("      " + strings.ReplaceAll(out, "\n", "\n      "))
@@ -422,10 +425,42 @@ func check(args []string, times int) error {
 		})
 	}
 	wg.Wait()
+	if len(machines) > 1 || times > 1 {
+		summary(machines, kinds, verdicts)
+	}
 	if failed > 0 {
 		return fmt.Errorf("%d failed", failed)
 	}
 	return nil
+}
+
+// summary prints a table with a row for each machine and a column for each check. A
+// check that ran several times shows how many of them passed.
+func summary(machines, checks []string, verdicts map[[2]string][]string) {
+	row := func(first string, cell func(check string) string) {
+		line := fmt.Sprintf("%-16s", first)
+		for _, c := range checks {
+			line += fmt.Sprintf("  %-*s", max(len(c), 5), cell(c))
+		}
+		fmt.Println(strings.TrimRight(line, " "))
+	}
+	fmt.Println()
+	row("", func(check string) string { return check })
+	for _, m := range machines {
+		row(m, func(check string) string {
+			all := verdicts[[2]string{m, check}]
+			passed := 0
+			for _, v := range all {
+				if v == "PASS" {
+					passed++
+				}
+			}
+			if len(all) == 1 || all[0] == "SKIP" {
+				return all[0]
+			}
+			return fmt.Sprintf("%d/%d", passed, len(all))
+		})
+	}
 }
 
 // evidence saves what a failed check left on the machine, because the next check
