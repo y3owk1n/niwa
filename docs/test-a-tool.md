@@ -156,6 +156,24 @@ To compare a position that your tool reports with a pixel, use the output of
 `niwa monitors "$1"`. Divide the pixel by the scale, then add the `X` or `Y` of the
 monitor.
 
+## Test two projects at the same time
+
+Two projects can use the same machine, and you do not have to set anything up. While one
+runs its checks on `kde`, or works by hand after `niwa up kde`, the other gets a copy
+such as `kde-hello`. The same goes for two checkouts of one project.
+
+In the folder of your project, `kde` then means your copy. Your checks and commands stay
+the same, and neither project sees what the other does. `niwa list` shows whose copy it
+is.
+
+- A copy takes a moment to make, and disk space only for what changes later. It needs
+  memory of its own while it runs.
+- niwa waits for the other checks instead when the copy does not fit in half of your
+  computer's memory. It also waits on a Linux file system that cannot share space between
+  files, such as ext4.
+- `niwa start` does not reserve a machine. Use `niwa up` before you work by hand.
+- `niwa clean` deletes the copies that do not run.
+
 ## Build the tool inside a machine
 
 A tool that needs a Linux compiler can build in a machine of its own. The

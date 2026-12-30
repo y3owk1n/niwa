@@ -101,7 +101,7 @@ func commands() *cobra.Command {
 	limit := func() time.Duration { return time.Duration(wait) * time.Second }
 
 	several := false
-	create := locked("create MACHINE...", "Build machines, one after another", func(m machine) error {
+	create := locked(exact, "create MACHINE...", "Build machines, one after another", func(m machine) error {
 		if err := m.create(again); err != nil || !several {
 			return err
 		}
@@ -109,7 +109,7 @@ func commands() *cobra.Command {
 	})
 	create.PreRun = func(_ *cobra.Command, args []string) { several = len(args) > 1 }
 	create.Flags().BoolVar(&again, "again", false, "delete a machine that exists first")
-	down := locked("down MACHINE...", "Stop machines, and drop what changed since they were saved", machine.discard)
+	down := locked(own, "down MACHINE...", "Stop machines, and drop what changed since they were saved", machine.discard)
 	down.SuggestFor = []string{"stop"}
 	down.Flags().BoolVar(&all, "all", false, "stop every machine that no other niwa uses")
 	named, downNamed := down.Args, down.RunE
@@ -152,11 +152,14 @@ func commands() *cobra.Command {
 	openPage.Flags().Lookup("monitor").Usage = "open it on this monitor, 1 or 2, and wait for it there"
 	openPage.Flags().Lookup("monitor").DefValue = "0"
 
+	upTool := onMachine("up MACHINE", "Build the tool, reset the machine, and copy the tool in", nil)
+	upTool.RunE = func(_ *cobra.Command, args []string) error { return up(machine(args[0])) }
+
 	group("Machines",
 		&cobra.Command{Use: "machines", Short: "List the machines that niwa can build", Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error { return listRecipes() }},
 		create,
-		locked("start MACHINE...", "Start machines that are stopped, and build the missing ones", machine.begin),
-		locked("reset MACHINE...", "Put machines back to their saved state", func(m machine) error {
+		locked(own, "start MACHINE...", "Start machines that are stopped, and build the missing ones", machine.begin),
+		locked(own, "reset MACHINE...", "Put machines back to their saved state", func(m machine) error {
 			if m.running() {
 				return m.reset("base")
 			}
@@ -164,19 +167,19 @@ func commands() *cobra.Command {
 		}),
 		&cobra.Command{Use: "list", Short: "List what is built, and what is running", Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error { return listMachines() }},
 		down,
-		onMachine("copy MACHINE NEW", "Make a second machine from one, to use both at the same time", func(m machine, args []string) error {
+		command(exact, "copy MACHINE NEW", "Make a second machine from one, to use both at the same time", func(m machine, args []string) error {
 			if err := m.known(); err != nil {
 				return err
 			}
-			return m.copy(machine(args[0]))
+			return m.copy(machine(args[0]), "")
 		}),
-		locked("delete MACHINE...", "Delete machines", machine.delete),
-		&cobra.Command{Use: "clean", Short: "Free disk space, and keep every machine", Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error { return clean() }},
+		locked(exact, "delete MACHINE...", "Delete machines", machine.delete),
+		&cobra.Command{Use: "clean", Short: "Free disk space, and keep your machines", Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error { return clean() }},
 	)
 	group("Your tool",
 		&cobra.Command{Use: "init", Short: "Write a niwa.toml and a first check in this folder", Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error { return initTool() }},
 		checks,
-		locked("up MACHINE", "Build the tool, reset the machine, and copy the tool in", up),
+		upTool,
 		onMachine("push MACHINE [FILE...]", "Copy the tool in again, or other files", func(m machine, files []string) error {
 			t, err := loadTool()
 			if err != nil {
@@ -320,6 +323,10 @@ func commands() *cobra.Command {
 // onMachine is a command whose first argument is a machine. Its usage line says
 // how many more it takes: [X] is optional, and X... is one or more.
 func onMachine(use, short string, do func(machine, []string) error) *cobra.Command {
+	return command(own, use, short, do)
+}
+
+func command(which func(string) machine, use, short string, do func(machine, []string) error) *cobra.Command {
 	words := strings.Fields(use)[1:]
 	least, most := 0, len(words)
 	for _, w := range words {
@@ -346,7 +353,7 @@ func onMachine(use, short string, do func(machine, []string) error) *cobra.Comma
 			return completeMachines()
 		},
 		RunE: func(_ *cobra.Command, args []string) error {
-			m := machine(args[0])
+			m := which(args[0])
 			m.used()
 			go func() { // a shell can stay open for hours
 				for range time.Tick(time.Minute) {
@@ -360,11 +367,11 @@ func onMachine(use, short string, do func(machine, []string) error) *cobra.Comma
 
 // locked is a command that keeps other niwa processes off the machines that it
 // names. When one of them fails, it still goes on to the next.
-func locked(use, short string, do func(machine) error) *cobra.Command {
-	return onMachine(use, short, func(m machine, more []string) error {
+func locked(which func(string) machine, use, short string, do func(machine) error) *cobra.Command {
+	return command(which, use, short, func(m machine, more []string) error {
 		all := []machine{m}
 		for _, a := range more {
-			all = append(all, machine(a))
+			all = append(all, which(a))
 		}
 		for _, m := range all {
 			if err := m.known(); err != nil {

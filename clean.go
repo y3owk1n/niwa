@@ -9,8 +9,8 @@ import (
 	"syscall"
 )
 
-// clean deletes what the machines do not need to run. They and their saved states
-// stay as they are.
+// clean deletes what the machines do not need to run, and the copies that niwa made by
+// itself. The other machines and their saved states stay as they are.
 func clean() error {
 	if err := os.MkdirAll(home(), 0o755); err != nil { // to ask how full its disk is
 		return err
@@ -62,7 +62,18 @@ func clean() error {
 	for _, d := range done {
 		installers = append(installers, filepath.Join(filepath.Dir(d), "iso"), filepath.Join(filepath.Dir(d), "virtio-win"))
 	}
+	copies, err := filepath.Glob(filepath.Join(home(), "lima", "*", "niwa-owner"))
+	if err != nil {
+		return err
+	}
+	unused := func(path string) error {
+		if m := machine(filepath.Base(filepath.Dir(path))); !m.running() {
+			return m.delete()
+		}
+		return nil
+	}
 	return errors.Join(
+		free("copies that niwa made for a project", unused, copies...),
 		free("packages that builds downloaded", os.RemoveAll, filepath.Join(home(), "cache")),
 		free("images that Lima downloaded", os.RemoveAll, filepath.Join(downloads, "lima", "download")),
 		free("copies of the Windows installer", shorten, installers...),

@@ -206,11 +206,11 @@ func (t *tool) script(m machine, path string, env ...string) (string, error) {
 	limit := time.Duration(t.Timeout) * time.Second
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
-	c, err := t.command(ctx, path, string(m))
+	c, err := t.command(ctx, path, m.called())
 	if err != nil {
 		return "", err
 	}
-	c.Env = append(append(c.Env, "NIWA_RECIPE="+m.kind()), env...)
+	c.Env = append(append(c.Env, "NIWA_RECIPE="+m.kind(), ownMachine+"="+m.called()+"="+string(m)), env...)
 	c.WaitDelay = time.Second // what it started can keep the output open
 	out, err := c.CombinedOutput()
 	if ctx.Err() != nil {
@@ -265,6 +265,9 @@ func (t *tool) fresh(m machine, tag string) error {
 }
 
 func up(m machine) error {
+	if err := m.known(); err != nil {
+		return err
+	}
 	t, err := loadTool()
 	if err != nil {
 		return err
@@ -272,6 +275,11 @@ func up(m machine) error {
 	if err := t.build(); err != nil {
 		return err
 	}
+	m, unlock, err := t.take(m, true)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	tag, err := t.prepare(m)
 	if err != nil {
 		return err
@@ -423,18 +431,20 @@ func check(args []string, times int, again bool) error {
 	failed := 0
 	verdicts := map[[2]string][]string{} // of a machine and a check
 	room, total := newRoom(), 0
+	var mine []string
 	for _, name := range machines {
 		total += machine(name).memory()
+		mine = append(mine, string(own(name)))
 	}
-	if err := room.share(total, machines); err != nil {
+	if err := room.share(total, mine); err != nil {
 		return err
 	}
 	crowded := len(machines) > 3 || total > room.size
 	for _, name := range machines {
 		wg.Go(func() {
-			m, tag := machine(name), ""
-			defer room.enter(m.memory())()
-			unlock, broken := m.lock()
+			defer room.enter(machine(name).memory())()
+			m, unlock, broken := t.take(machine(name), false)
+			tag := ""
 			if broken == nil {
 				defer unlock()
 				// All of them left on would fill the memory.
@@ -467,14 +477,14 @@ func check(args []string, times int, again bool) error {
 						skip, err = true, nil
 					}
 				}
-				left := t.failure(m, c)
+				left := t.failure(machine(name), c)
 				if err != nil {
 					err = errors.Join(err, os.RemoveAll(left), os.MkdirAll(left, 0o755))
 				} else if i < len(due[name]) { // with --times, a later pass does not undo a failure
 					err = os.RemoveAll(left)
 				}
 				if err != nil && ran {
-					out += t.evidence(m, c)
+					out += t.evidence(m, left)
 					if file := story(steps, left, begun); file != "" {
 						out += "\nsee " + file
 					}
@@ -548,8 +558,7 @@ func (t *tool) failure(m machine, check string) string {
 
 // evidence saves what a failed check left on the machine, because the next check
 // resets it. It returns the lines that name the files.
-func (t *tool) evidence(m machine, check string) (lines string) {
-	dir := t.failure(m, check)
+func (t *tool) evidence(m machine, dir string) (lines string) {
 	for i := range m.layout() {
 		file := filepath.Join(dir, fmt.Sprintf("monitor-%d.png", i+1))
 		if m.shot(i+1, file) == nil {

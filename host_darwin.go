@@ -53,6 +53,9 @@ func processor() string {
 // shareSpace has cp make a file that takes space only for what changes later.
 const shareSpace = "-c"
 
+// onlyShared also fails where a file cannot do that. A Mac always can.
+const onlyShared = shareSpace
+
 // openScreen shows a VNC address in the Screen Sharing app.
 func openScreen(address, password string) error {
 	return exec.Command("open", "vnc://:"+password+"@"+address).Run()
