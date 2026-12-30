@@ -559,7 +559,11 @@ func (t *tool) failure(m machine, check string) string {
 // evidence saves what a failed check left on the machine, because the next check
 // resets it. It returns the lines that name the files.
 func (t *tool) evidence(m machine, dir string) (lines string) {
-	for i := range m.layout() {
+	all, err := m.askLayout()
+	if err != nil { // QEMU still has the picture
+		lines, all = "\n"+errFrozen.Error(), make([]box, 1)
+	}
+	for i := range all {
 		file := filepath.Join(dir, fmt.Sprintf("monitor-%d.png", i+1))
 		if m.shot(i+1, file) == nil {
 			lines += "\nsee " + file

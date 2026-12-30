@@ -10,6 +10,7 @@ import (
 	"image"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -276,18 +277,28 @@ func (p picture) image() *image.RGBA {
 // A box is a monitor's place on the desktop, in the desktop's own units.
 type box struct{ X, Y, W, H float64 }
 
-// layout lists the monitors that are on, the first one first. It is empty on a
+var errFrozen = errors.New("the desktop does not answer")
+
+// layout is askLayout for those who can do without an answer.
+func (m machine) layout() []box {
+	monitors, _ := m.askLayout()
+	return monitors
+}
+
+// askLayout lists the monitors that are on, the first one first. It is empty on a
 // machine without a desktop.
-func (m machine) layout() (monitors []box) {
+func (m machine) askLayout() (monitors []box, err error) {
 	var out bytes.Buffer
-	var err error
 	if m.windows() {
 		err = m.powershell(windowsLayout, &out)
 	} else {
-		err = m.ssh(inSession([]string{"/etc/niwa/layout"}), nil, &out, io.Discard)
+		err = m.ssh(inSession([]string{"timeout", "10", "/etc/niwa/layout"}), nil, &out, io.Discard)
+		if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && exit.ExitCode() == 124 {
+			return nil, fmt.Errorf("%w, look with: niwa shot %s", errFrozen, m)
+		}
 	}
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	for line := range strings.Lines(out.String()) {
 		var b box
@@ -295,7 +306,7 @@ func (m machine) layout() (monitors []box) {
 			monitors = append(monitors, b)
 		}
 	}
-	return monitors
+	return monitors, nil
 }
 
 // listMonitors prints X Y WIDTH HEIGHT SCALE of each monitor that is on. A pixel
@@ -305,7 +316,11 @@ func (m machine) listMonitors() error {
 	if err := m.on(); err != nil {
 		return err
 	}
-	for i, b := range m.layout() {
+	all, err := m.askLayout()
+	if err != nil {
+		return err
+	}
+	for i, b := range all {
 		p, err := m.picture(i + 1)
 		if err != nil {
 			return err
