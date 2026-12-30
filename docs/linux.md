@@ -64,9 +64,30 @@ TigerVNC. With WSL2, run the app on Windows.
 
 ## CI
 
-The Linux runners of GitHub have KVM, but only the user root can use it at first.
+niwa is a GitHub action too. It installs niwa, builds the machines, and runs `niwa check`
+in the folder of `niwa.toml`.
 
 ```yaml
-- run: sudo chmod 666 /dev/kvm
-- run: niwa check
+jobs:
+  niwa:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: y3owk1n/niwa@main
+        with:
+          args: sway # what niwa check gets
 ```
+
+| Input | Meaning |
+| --- | --- |
+| `args` | The names of checks and machines, and options of `niwa check`. Without it, all of `niwa.toml` runs. |
+| `path` | The folder of `niwa.toml`. The default is the root of the repo. |
+| `cache` | `false` builds the machines in each run. |
+| `artifact` | The name of the artifact with the screenshots of failed checks. The default is `niwa-failed`. Give each use in one run its own. |
+
+The action needs a Linux runner with KVM. `ubuntu-latest` has it, and runs all machines
+but Windows. It keeps the built machines in the cache of the repo, about 1 GB for each,
+and builds them again each month.
+
+The version of niwa is that of the action. Name a commit instead of `main` to keep one
+version.

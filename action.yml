@@ -1,0 +1,134 @@
+name: niwa
+description: Run the checks of a tool on disposable Linux desktops.
+author: y3owk1n
+branding:
+  icon: monitor
+  color: gray-dark
+
+inputs:
+  args:
+    description: What niwa check gets, such as the names of checks and machines. Empty runs all of niwa.toml.
+    default: ""
+  path:
+    description: The folder of niwa.toml.
+    default: "."
+  cache:
+    description: Keep the built machines between runs.
+    default: "true"
+  artifact:
+    description: The name of the artifact with what failed checks left. Each use in one run needs its own.
+    default: niwa-failed
+
+runs:
+  using: composite
+  steps:
+    - name: Check the runner
+      shell: bash
+      run: |
+        [ -e /dev/kvm ] || { echo "::error::niwa needs a Linux runner with KVM, such as ubuntu-latest"; exit 1; }
+        sudo chmod 666 /dev/kvm
+
+    # Only oku itself. It would put what it syncs on the PATH of the job, where niwa's Go
+    # could hide that of the tool.
+    - uses: y3owk1n/oku@v0.19.0
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      with:
+        path: ${{ runner.temp }}
+        args: ""
+        cache: "false"
+
+    # A new month brings new packages.
+    - name: Find out what to restore
+      id: keys
+      shell: bash
+      env:
+        ARGS: ${{ inputs.args }}
+        TOOL: ${{ inputs.path }}
+      run: |
+        cd "$GITHUB_ACTION_PATH"
+        niwa=$({ cat oku.lock go.sum ./*.go; find machines -type f | sort | xargs cat; } | sha256sum | cut -c1-32)
+        echo "tools=niwa-tools-$niwa" >> "$GITHUB_OUTPUT"
+        cd "$GITHUB_WORKSPACE/$TOOL"
+        # Its own machines, and the script that changes what is saved.
+        own=$(sed -nE 's/^(recipes|prepare) *= *"([^"]*)".*/\2/p' niwa.toml)
+        tool=$({ cat niwa.toml; for f in $own; do find "$f" -type f | sort | xargs cat; done; } | sha256sum)
+        echo "machines=niwa-machines-$(echo "$ARGS $(date +%Y-%m) $niwa $tool" | sha256sum | cut -c1-32)" >> "$GITHUB_OUTPUT"
+
+    - uses: actions/cache@v6
+      with:
+        path: ~/.niwa/tools
+        key: ${{ steps.keys.outputs.tools }}
+
+    # Go, Lima and QEMU, at the versions that this commit of niwa pins, without the
+    # other tools for work on niwa.
+    - name: Install niwa
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      run: |
+        bin=~/.niwa/tools/bin
+        mkdir -p $bin
+        pins=$RUNNER_TEMP/niwa-pins
+        mkdir -p "$pins"
+        cd "$GITHUB_ACTION_PATH"
+        cp -R oku.lock .oku "$pins"
+        grep -vE '^(golangci-lint|just|gofumpt|gopls) ' oku.toml > "$pins/oku.toml"
+        cd "$pins"
+        # Some runners reach api.github.com through a proxy of GitHub on 127.0.0.2, and
+        # oku refuses private addresses (actions/runner-images#15583).
+        export XDG_CONFIG_HOME="$pins/config"
+        mkdir -p "$XDG_CONFIG_HOME/oku"
+        printf '[network]\nprivate = ["api.github.com"]\n' > "$XDG_CONFIG_HOME/oku/config.toml"
+        oku=$(command -v oku || echo ~/.local/bin/oku)
+        export XDG_DATA_HOME=~/.niwa/tools
+        XDG_CACHE_HOME="$RUNNER_TEMP/niwa-oku" "$oku" sync --yes
+        "$oku" allow
+        before=$PATH
+        eval "$("$oku" env --shell bash)"
+        [ -x $bin/niwa-program ] || go build -C "$GITHUB_ACTION_PATH" -o $bin/niwa-program .
+        # niwa finds Lima and QEMU there. What the job has itself comes first.
+        printf '%s\n' '#!/bin/sh' "export PATH=\"\$PATH:${PATH%":$before"}\"" "exec $bin/niwa-program \"\$@\"" > $bin/niwa
+        chmod +x $bin/niwa
+        echo $bin >> "$GITHUB_PATH"
+
+    # Runners have several kinds of processor. On another one than before, niwa boots
+    # the machines and saves them again.
+    - uses: actions/cache/restore@v6
+      if: inputs.cache == 'true'
+      id: machines
+      with:
+        path: ~/.niwa/lima
+        key: ${{ steps.keys.outputs.machines }}
+
+    - name: Run the checks
+      shell: bash
+      working-directory: ${{ inputs.path }}
+      env:
+        ARGS: ${{ inputs.args }}
+      run: |
+        set -o pipefail
+        # shellcheck disable=SC2086 # several names
+        niwa check $ARGS | tee "$RUNNER_TEMP/niwa-results"
+
+    - name: Report the results
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: |
+        [ -s "$RUNNER_TEMP/niwa-results" ] || exit 0
+        { echo '```'; cat "$RUNNER_TEMP/niwa-results"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+        niwa down --all
+
+    - uses: actions/upload-artifact@v7
+      if: failure()
+      with:
+        name: ${{ inputs.artifact }}
+        path: ~/.niwa/failed
+        include-hidden-files: true
+        if-no-files-found: ignore
+
+    - uses: actions/cache/save@v6
+      if: ${{ success() && inputs.cache == 'true' && steps.machines.outputs.cache-hit != 'true' }}
+      with:
+        path: ~/.niwa/lima
+        key: ${{ steps.keys.outputs.machines }}

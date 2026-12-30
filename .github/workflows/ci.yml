@@ -23,20 +23,20 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
       - run: just check
 
-  # Real machines, which the KVM of the runner makes fast enough.
+  # Real machines, through the action that other repos use.
   e2e:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - path: examples/hello
+          - path: examples/window
+            args: sway
     steps:
       - uses: actions/checkout@v7
-      - uses: y3owk1n/oku@v0.19.0
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
-      - run: sudo chmod 666 /dev/kvm
-      - run: just e2e
-      - run: cd examples/window && ../../bin/niwa check sway
-      - if: failure()
-        uses: actions/upload-artifact@v7
+      - uses: ./
         with:
-          name: failed
-          path: ~/.niwa/failed
-          include-hidden-files: true
+          path: ${{ matrix.path }}
+          args: ${{ matrix.args }}
+          artifact: failed-${{ strategy.job-index }}
