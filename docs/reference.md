@@ -34,10 +34,11 @@ covers what the commands read, write, and assume.
 | `niwa read` | Prints one line for each line of text. Reads as `niwa find --text` does, and can misread the same. A part of the screen without text, such as an icon, can come out as odd letters. |
 | `niwa view` | Opens the first monitor in the Screen Sharing app of a Mac. On Linux, prints its VNC address and password, and opens the app that the desktop has for such addresses, if any. |
 | `niwa monitors` | Without a number, prints `X Y WIDTH HEIGHT SCALE` of each monitor. The first four are in the units of the desktop. The scale is the number of screenshot pixels in one unit. |
-| `niwa screen` | Takes a size such as `1920x1200`, a scale such as `1.5`, or both. A size alone sets the scale to 1, and a scale alone keeps the size. Each check starts again with 1920 by 1200 pixels, or 1280 by 800 on GNOME, and a scale of 1, unless `prepare` set another. GNOME has only a few scales for each size. It takes one that is close, such as 1.667 for 1.6, and fails when there is none. X11 has no scale of its own, so there only programs that start later draw larger. Does not work on Windows. |
+| `niwa screen` | Takes a size such as `1920x1200`, a scale such as `1.5`, or both. A size alone sets the scale to 1, and a scale alone keeps the size. Each check starts again with 1920 by 1200 pixels, or 1280 by 800 on GNOME, and a scale of 1, unless `prepare` set another. GNOME and COSMIC take only the sizes that the monitor lists, and print them when you ask for another. GNOME has only a few scales for each size. It takes one that is close, such as 1.667 for 1.6, and fails when there is none. X11 has no scale of its own, so there only programs that start later draw larger. Does not work on Windows. |
 
 `click`, `move`, `drag`, `shot`, `find`, `read`, and `screen` use the first monitor, unless
-you add `--monitor 2`. They fail when that monitor is off, except `screen` with a size.
+you add `--monitor 2`. They fail when that monitor is off. Only `screen`
+with a size works then on some desktops, which keep the size until the monitor is on.
 
 `create`, `start`, `reset`, `down`, and `delete` take several machines. Together with `up` and
 `check`, they wait while another niwa process uses the same machine. When that is

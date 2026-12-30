@@ -378,6 +378,9 @@ func (m machine) screen(monitor int, args []string) error {
 		w, h = p.w, p.h
 	}
 	if err := m.desktopScript("screen", strconv.Itoa(w), strconv.Itoa(h), scale, fmt.Sprintf("Virtual-%d", monitor)); err != nil {
+		if p, e := m.picture(monitor); e == nil && m.off(monitor, p) {
+			return m.offError(monitor)
+		}
 		return err
 	}
 	// The desktop can need a moment, or succeed and take another size.
