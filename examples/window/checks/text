@@ -4,10 +4,10 @@ set -euo pipefail
 m=$1
 niwa open "$m" text.html
 niwa find "$m" --text "to use the pointer" --wait 20 >/dev/null
+[ "$(niwa find "$m" --text "learn more" | wc -l)" -eq 2 ] || { echo "the two links are not there"; exit 1; }
+! niwa click "$m" --text "Learn more" 2>/dev/null || { echo "clicked one of two links"; exit 1; }
 for _ in 1 2 3; do # a new page can miss the first click
   niwa click "$m" --text Allow --wait 5
   niwa find "$m" --text "Thank you" --wait 3 >/dev/null && break
 done
 niwa find "$m" --text "thank you" >/dev/null
-[ "$(niwa find "$m" --text "learn more" | wc -l)" -eq 2 ] || { echo "the two links are not there"; exit 1; }
-! niwa click "$m" --text "Learn more" 2>/dev/null || { echo "clicked one of two links"; exit 1; }
