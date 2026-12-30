@@ -57,6 +57,8 @@ Windows.
 To run less, name the checks, the machines, or both, as in
 `niwa check greets fedora`.
 
+After you fixed something, `niwa check --failed` runs only what failed the last time.
+
 When a check does not fit a machine, print the reason and exit with 77. The result is then
 `SKIP`, not `FAIL`.
 

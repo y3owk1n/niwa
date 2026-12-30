@@ -317,8 +317,9 @@ func (r *room) enter(gb int) (leave func()) {
 const skipped = 77
 
 // check runs every check on every machine, or the named ones. Machines run at
-// the same time. Each check starts from a freshly reset machine.
-func check(args []string, times int) error {
+// the same time. Each check starts from a freshly reset machine. With again, it runs
+// only what failed the last time.
+func check(args []string, times int, again bool) error {
 	t, err := loadTool()
 	if err != nil {
 		return err
@@ -352,8 +353,18 @@ func check(args []string, times int) error {
 			return fmt.Errorf("%w\nthe checks are: %s", err, strings.Join(all, ", "))
 		}
 	}
-	kinds := names
-	names = slices.Repeat(names, times)
+	due := map[string][]string{} // the checks of each machine
+	for _, name := range machines {
+		for _, c := range names {
+			if _, err := os.Stat(t.failure(machine(name), c)); err == nil || !again {
+				due[name] = append(due[name], c)
+			}
+		}
+	}
+	if machines = slices.DeleteFunc(slices.Clone(machines), func(name string) bool { return due[name] == nil }); len(machines) == 0 {
+		fmt.Println("nothing failed the last time")
+		return nil
+	}
 	for _, name := range machines {
 		if why := machine(name).outdated(); why != "" {
 			fmt.Fprintf(os.Stderr, "%s: %s, run: niwa create --again %s\n", name, why, name)
@@ -383,7 +394,7 @@ func check(args []string, times int) error {
 					defer func() { _ = m.discard() }()
 				}
 			}
-			for _, c := range names {
+			for i, c := range slices.Repeat(due[name], times) {
 				start := time.Now()
 				if tag == "" && broken == nil {
 					tag, broken = t.prepare(m)
@@ -393,18 +404,25 @@ func check(args []string, times int) error {
 					fmt.Fprintf(os.Stderr, "RUN   %-16s %s\n", name, c)
 					mu.Unlock()
 				}
-				err, out, skip := broken, "", false
+				err, out, skip, ran := broken, "", false, false
 				if err == nil {
 					err = t.fresh(m, tag)
 				}
 				if err == nil {
-					if out, err = t.script(m, filepath.Join(t.dir, t.Checks, c)); err != nil {
-						if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && exit.ExitCode() == skipped {
-							skip, err = true, nil
-						} else {
-							out += t.evidence(m, c)
-						}
+					ran = true
+					out, err = t.script(m, filepath.Join(t.dir, t.Checks, c))
+					if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && exit.ExitCode() == skipped {
+						skip, err = true, nil
 					}
+				}
+				left := t.failure(m, c)
+				if err != nil {
+					err = errors.Join(err, os.RemoveAll(left), os.MkdirAll(left, 0o755))
+				} else if i < len(due[name]) { // with --times, a later pass does not undo a failure
+					err = os.RemoveAll(left)
+				}
+				if err != nil && ran {
+					out += t.evidence(m, c)
 				}
 				mu.Lock()
 				verdict := "PASS"
@@ -426,7 +444,7 @@ func check(args []string, times int) error {
 	}
 	wg.Wait()
 	if len(machines) > 1 || times > 1 {
-		summary(machines, kinds, verdicts)
+		summary(machines, names, verdicts)
 	}
 	if failed > 0 {
 		return fmt.Errorf("%d failed", failed)
@@ -449,6 +467,9 @@ func summary(machines, checks []string, verdicts map[[2]string][]string) {
 	for _, m := range machines {
 		row(m, func(check string) string {
 			all := verdicts[[2]string{m, check}]
+			if len(all) == 0 {
+				return "-"
+			}
 			passed := 0
 			for _, v := range all {
 				if v == "PASS" {
@@ -463,13 +484,16 @@ func summary(machines, checks []string, verdicts map[[2]string][]string) {
 	}
 }
 
+// failure is the folder with what a failed check left. It is there until the check
+// passes, so it also tells what failed the last time.
+func (t *tool) failure(m machine, check string) string {
+	return filepath.Join(home(), "failed", t.Name, string(m), check)
+}
+
 // evidence saves what a failed check left on the machine, because the next check
 // resets it. It returns the lines that name the files.
 func (t *tool) evidence(m machine, check string) (lines string) {
-	dir := filepath.Join(home(), "failed", t.Name, string(m), check)
-	if err := errors.Join(os.RemoveAll(dir), os.MkdirAll(dir, 0o755)); err != nil {
-		return "\n" + err.Error()
-	}
+	dir := t.failure(m, check)
 	for i := range m.layout() {
 		file := filepath.Join(dir, fmt.Sprintf("monitor-%d.png", i+1))
 		if m.shot(i+1, file) == nil {

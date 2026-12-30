@@ -49,7 +49,7 @@ func commands() *cobra.Command {
 		root.AddCommand(commands...)
 	}
 	var monitor, wait, times int
-	var again, all bool
+	var again, all, failed bool
 	var text string
 	// onMonitor adds --monitor to a command.
 	onMonitor := func(c *cobra.Command) *cobra.Command {
@@ -131,9 +131,10 @@ func commands() *cobra.Command {
 			if times < 1 {
 				return errors.New("--times is a number from 1")
 			}
-			return check(args, times)
+			return check(args, times, failed)
 		},
 	}
+	checks.Flags().BoolVar(&failed, "failed", false, "run only what failed the last time")
 	checks.Flags().IntVar(&times, "times", 1, "how often to run each check, to find one that fails sometimes")
 
 	group("Machines",
