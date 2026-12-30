@@ -27,12 +27,13 @@ covers what the commands read, write, and assume.
 | `niwa drag` | Holds the left button, and moves in ten steps. |
 | `niwa scroll` | Turns the wheel by one step when you name no number. |
 | `niwa shot` | Saves to `MACHINE.png` when you name no file. The name must end in `.png`. With `--wait 10`, first waits up to 10 seconds until nothing changes for half a second. The screen also stands still before a program opens, so start the program with `niwa app --wait 10`. A cursor that blinks counts as a change, and niwa then saves the screenshot and fails. |
-| `niwa find` | Prints the smallest box around every pixel that has exactly this colour. With `--text "Sign in"` instead of a colour, prints a box for each place with that text. Fails when there is none. With `--wait 10`, tries for 10 seconds until the box is there and stands still.<br>The text is one or more whole words in one line. Capitals, spaces, and punctuation make no difference. A line that is only this text wins over a longer one, so `Allow` finds the button and not a question with that word. niwa reads the screenshot on your computer with [yomi](https://github.com/y3owk1n/yomi), in most languages, and can misread small or unusual text. |
+| `niwa find` | Prints the smallest box around every pixel that has exactly this colour. With `--text "Sign in"` instead of a colour, prints a box for each place with that text. Fails when there is none, and says which text is there instead. With `--wait 10`, tries for 10 seconds until the box is there and stands still.<br>The text is one or more whole words in one line. Capitals, spaces, and punctuation make no difference. A line that is only this text wins over a longer one, so `Allow` finds the button and not a question with that word. niwa reads the screenshot on your computer with [yomi](https://github.com/y3owk1n/yomi), in most languages, and can misread small or unusual text. |
+| `niwa read` | Prints one line for each line of text. Reads as `niwa find --text` does, and can misread the same. A part of the screen without text, such as an icon, can come out as odd letters. |
 | `niwa view` | Opens the first monitor in the Screen Sharing app of a Mac. On Linux, prints its VNC address and password, and opens the app that the desktop has for such addresses, if any. |
 | `niwa monitors` | Without a number, prints `X Y WIDTH HEIGHT SCALE` of each monitor. The first four are in the units of the desktop. The scale is the number of screenshot pixels in one unit. |
 | `niwa screen` | Sets a scale of 1 when you name none. Does not work on Windows. |
 
-`click`, `move`, `drag`, `shot`, `find`, and `screen` use the first monitor, unless
+`click`, `move`, `drag`, `shot`, `find`, `read`, and `screen` use the first monitor, unless
 you add `--monitor 2`. All but `screen` fail when that monitor is off.
 
 `create`, `start`, `down`, and `delete` take several machines. Together with `up` and

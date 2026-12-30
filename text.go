@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	"strconv"
@@ -30,10 +31,49 @@ func (m machine) findText(monitor int, text string, limit time.Duration) ([]imag
 	if err != nil {
 		return nil, err
 	}
-	return m.find(monitor, strconv.Quote(text), limit, func(p picture) ([]image.Rectangle, error) {
-		lines, err := reader.Read(context.Background(), p.image(), 1)
+	var lines []yomi.Line
+	found, err := m.find(monitor, strconv.Quote(text), limit, func(p picture) (_ []image.Rectangle, err error) {
+		lines, err = reader.Read(context.Background(), p.image(), 1)
 		return places(lines, letters(text)), err
 	})
+	if errors.Is(err, errNotThere) {
+		var all []string
+		for _, l := range lines {
+			if t := lineText(l); letters(t) != "" {
+				all = append(all, t)
+			}
+		}
+		err = fmt.Errorf("%w, only: %s", err, strings.Join(all, " | "))
+	}
+	return found, err
+}
+
+func lineText(l yomi.Line) string {
+	words := make([]string, 0, len(l.Words))
+	for _, w := range l.Words {
+		words = append(words, w.Text)
+	}
+	return strings.Join(words, " ")
+}
+
+// read prints each line of text on a monitor, as X Y WIDTH HEIGHT TEXT.
+func (m machine) read(monitor int) error {
+	reader, err := auto.New()
+	if err != nil {
+		return err
+	}
+	p, err := m.picture(monitor)
+	if err != nil {
+		return err
+	}
+	if m.off(monitor, p) {
+		return m.offError(monitor)
+	}
+	lines, err := reader.Read(context.Background(), p.image(), 1)
+	for _, l := range lines {
+		fmt.Println(l.Box.Min.X, l.Box.Min.Y, l.Box.Dx(), l.Box.Dy(), lineText(l))
+	}
+	return err
 }
 
 // places finds whole words that stand in one line. A line that is only this text wins
