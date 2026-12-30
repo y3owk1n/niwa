@@ -81,7 +81,7 @@ commands in a check:
 - `niwa click "$1" --text "Sign in"` clicks a text on the screen, so you need no pixel.
 - `niwa find "$1" ff00ff` prints where a colour is on the screen. Give a button an
   unusual colour to find out where it is. `niwa find "$1" --text "Sign in"` does the
-  same for a text.
+  same for a text, and `niwa read "$1"` prints all text on the screen.
 
 An app needs time to open, so these commands can wait up to a number of seconds:
 

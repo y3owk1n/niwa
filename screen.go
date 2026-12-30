@@ -109,6 +109,8 @@ func (m machine) findColour(monitor int, colour string, limit time.Duration) ([]
 	})
 }
 
+var errNotThere = errors.New("does not show")
+
 // find looks at a monitor, and tries again until the limit. With a limit, what it
 // finds must also stand still, because a new window can move.
 func (m machine) find(monitor int, what string, limit time.Duration, look func(picture) ([]image.Rectangle, error)) ([]image.Rectangle, error) {
@@ -135,7 +137,7 @@ func (m machine) find(monitor int, what string, limit time.Duration, look func(p
 	if len(last) > 0 {
 		return nil, fmt.Errorf("%s on monitor %d of %s keeps moving", what, monitor, m)
 	}
-	return nil, fmt.Errorf("monitor %d of %s does not show %s", monitor, m, what)
+	return nil, fmt.Errorf("monitor %d of %s %w %s", monitor, m, errNotThere, what)
 }
 
 // still waits until the screen does not change for half a second.

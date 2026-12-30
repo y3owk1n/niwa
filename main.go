@@ -259,6 +259,7 @@ func commands() *cobra.Command {
 			}
 			return err
 		})), 1), "it is there and stands still"),
+		onMonitor(onMachine("read MACHINE", "Print the text on the screen, as X Y WIDTH HEIGHT TEXT", func(m machine, _ []string) error { return m.read(monitor) })),
 		onMachine("view MACHINE", "Watch and use the screen from this computer", func(m machine, _ []string) error { return m.view() }),
 		onMachine("monitors MACHINE [1|2]", "Use one monitor or two, or list them", func(m machine, args []string) error {
 			if len(args) == 0 {
