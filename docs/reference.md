@@ -11,6 +11,7 @@ covers what the commands read, write, and assume.
 | `niwa create` | Builds a machine again when its last build did not finish, or when you add `--again`. Keeps the old machine until the new one is ready, so both need space for a while, and brings it back when the build fails. Turns each one off when you name several. |
 | `niwa list` | Prints the name, the state, and the space that `niwa delete` would free. Says when a machine should be built again, because its script or QEMU changed. |
 | `niwa start` | Starts from the saved state. It does nothing to a machine that already runs, and it needs no `niwa.toml`. |
+| `niwa reset` | Goes back to the state from the end of `niwa create`, without your tool. `niwa up` resets and copies the tool in. Starts a machine that is off, as `niwa start` does. |
 | `niwa init` | Writes `niwa.toml` and `checks/works` in the current folder. When one of them exists, writes nothing and fails. |
 | `niwa up` | Builds a missing machine, as `niwa check` does. |
 | `niwa push` | Copies `files` again. It does not run `build`. |
@@ -36,7 +37,7 @@ covers what the commands read, write, and assume.
 `click`, `move`, `drag`, `shot`, `find`, `read`, and `screen` use the first monitor, unless
 you add `--monitor 2`. All but `screen` fail when that monitor is off.
 
-`create`, `start`, `down`, and `delete` take several machines. Together with `up` and
+`create`, `start`, `reset`, `down`, and `delete` take several machines. Together with `up` and
 `check`, they wait while another niwa process uses the same machine.
 
 While niwa builds a machine, it says every 30 seconds which step still runs. On Linux it
