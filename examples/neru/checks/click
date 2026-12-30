@@ -3,7 +3,7 @@
 set -euo pipefail
 m=$1; . "$(dirname "$0")/../lib.sh"
 skip_on "$no_place" scroll
-start_neru; open_form
+start_neru; niwa open "$m" pages/form.html
 label=$(settled_hints --role button | jq -r '.[] | select(.title == "four") | .label')
 [ -n "$label" ] || { echo "the button has no hint"; exit 1; }
 # Umbriel moves a window at the first click on it, so that click does nothing.

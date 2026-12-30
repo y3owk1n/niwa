@@ -7,7 +7,7 @@ if [ "$m" = windows ]; then
   # Without a config file, Neru asks whether to create one. The first start of
   # Edge is slow, so that happens here too.
   niwa run "$m" neru config init >/dev/null
-  start_neru; open_form; settled_hints >/dev/null
+  start_neru; niwa open "$m" pages/form.html; settled_hints >/dev/null
   niwa quit "$m" msedge; niwa quit "$m" neru
   exit
 fi

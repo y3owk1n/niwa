@@ -2,7 +2,7 @@
 # The page sees a move, each kind of click, the wheel, and a drag.
 set -euo pipefail
 m=$1; . "$(dirname "$0")/../lib.sh"
-open_page mouse
+niwa open "$m" mouse.html
 read -r x y w h < <(niwa find "$m" ff00ff --wait 20)
 x=$((x + w / 2)) y=$((y + h / 2))
 sees() { niwa find "$m" "$1" --wait 5 >/dev/null || { echo "no $2"; exit 1; }; }

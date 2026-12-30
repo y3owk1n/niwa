@@ -8,7 +8,7 @@ niwa monitors "$m" 2; sleep 1
 start_neru
 niwa click "$m" 700 500 --monitor 2 # a new window opens on the monitor in use
 niwa key "$m" escape # labwc opens a menu there
-open_form mark
+niwa open "$m" pages/mark.html
 for _ in $(seq 40); do
   for on in 2 1; do niwa find "$m" ff00ff --monitor $on >/dev/null 2>&1 && break 2; done
   sleep 0.3

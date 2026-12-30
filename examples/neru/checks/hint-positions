@@ -3,7 +3,7 @@
 # The page puts four 200x40 controls 300 px and 200 px apart.
 set -euo pipefail
 m=$1; . "$(dirname "$0")/../lib.sh"
-start_neru; open_form
+start_neru; niwa open "$m" pages/form.html
 # X11 has no scale, so there the page is 1.6 times as large.
 scale=1; case $m in *x11 | i3) scale=1.6 ;; esac
 settled_hints | jq -er --argjson s $scale 'def near($a;$b): ($a-$b*$s)|fabs <= 6*$s;

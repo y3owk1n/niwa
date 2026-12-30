@@ -11,14 +11,6 @@ start_neru() {
   niwa log "$m" | head -c 600
   exit 1
 }
-open_form() { # [PAGE]
-  local page=${1:-form}.html
-  if [ "$m" = windows ]; then
-    niwa app "$m" 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe' --no-first-run --start-maximized "file:///C:/opt/neru/pages/$page"
-    return
-  fi
-  niwa app "$m" env MOZ_ENABLE_WAYLAND=1 GNOME_ACCESSIBILITY=1 firefox --no-remote "file:///opt/neru/pages/$page"
-}
 # Prints the hints once $expect has one and three readings in a row agree. Browsers keep adding
 # buttons after a page loads, so a single early reading can be wrong.
 settled_hints() {
