@@ -8,6 +8,7 @@ apt-get install -y -qq hyprland foot grim wtype wlr-randr xdg-desktop-portal-hyp
 echo hyprland > /etc/niwa/desktop
 mkdir -p /home/lab/.config/hypr
 cat > /home/lab/.config/hypr/hyprland.lua <<'E'
+hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1 })
 for n = 1, 2 do pcall(dofile, "/home/lab/.config/hypr/Virtual-" .. n .. ".lua") end
 hl.config({
   misc = { disable_hyprland_logo = true, disable_splash_rendering = true },
