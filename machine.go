@@ -860,6 +860,10 @@ func (m machine) lastUse() (last time.Time) {
 func (m machine) tags() ([]string, error) {
 	out, err := limactl("snapshot", "list", string(m), "--quiet").Output()
 	if err != nil {
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			err = fmt.Errorf("%w\n%s", err, tail(exit.Stderr, 5))
+		}
 		return nil, fmt.Errorf("list the saved states of %s: %w", m, err)
 	}
 	return strings.Fields(string(out)), nil
@@ -882,14 +886,24 @@ func (m machine) reset(tag string) error {
 		err = m.boot(m.screenOptions()+" -loadvm "+quote(tag), "2m", string(m))
 		close(started)
 	}
+	if err != nil && notLoaded.MatchString(err.Error()) {
+		return fmt.Errorf("%w\nthe saved state of %s does not load, build it again with: %s", err, m, m.rebuild())
+	}
 	if err != nil {
-		return fmt.Errorf("%w\na saved machine loads only in the QEMU that saved it. After a QEMU update, run: %s", err, m.rebuild())
+		return err
 	}
+	clock := fmt.Sprintf("sudo date -s @%d", time.Now().Unix())
 	if m.windows() {
-		return m.waitFor(20*time.Second, time.Now().UTC().Format("date 01-02-2006 && time 15:04:05"))
+		clock = time.Now().UTC().Format("date 01-02-2006 && time 15:04:05")
 	}
-	return m.waitFor(20*time.Second, fmt.Sprintf("sudo date -s @%d", time.Now().Unix()))
+	if err := m.waitFor(20*time.Second, clock); err != nil {
+		return fmt.Errorf("%s does not answer after its reset (%w), look with: niwa shot %s", m, err, m)
+	}
+	return nil
 }
+
+// notLoaded finds what QEMU says about a saved state that it cannot load.
+var notLoaded = regexp.MustCompile(`(?i)snapshot|vm state|savevm|section footer`)
 
 var bootID = regexp.MustCompile(`instance-id: (iid-[0-9]+)`)
 
