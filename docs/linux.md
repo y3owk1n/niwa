@@ -82,13 +82,13 @@ jobs:
 | --- | --- |
 | `args` | The names of checks and machines, and options of `niwa check`. Without it, all of `niwa.toml` runs. |
 | `path` | The folder of `niwa.toml`. The default is the root of the repo. |
-| `cache` | `false` builds the machines in each run. |
+| `cache` | The machines to keep between runs. The default is `true`, for all. `false` keeps none. With names, such as `neru-build`, jobs that check different machines share one copy. |
 | `artifact` | The name of the artifact with the screenshots of failed checks. The default is `niwa-failed`. Give each use in one run its own. |
 
 The action needs a Linux runner with KVM. `ubuntu-latest` has it, and runs all machines
 but Windows. It keeps the built machines in the cache of the repo, and builds them again
 each month. Fedora takes about 1 GB there, and Sway 2.5 GB. A repo has 10 GB, so with many
-desktops set `cache` to `false`.
+desktops set `cache` to the machine that builds your tool, or to `false`.
 
 The version of niwa is that of the action. Name a commit instead of `main` to keep one
 version.
