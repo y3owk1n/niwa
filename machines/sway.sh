@@ -1,4 +1,4 @@
-# Sway on Fedora 44, at 160% scale.
+# Sway on Fedora 44.
 # image: fedora-44
 # parts: linux desktop fedora desktop-fedora tty wayland sway
 # desktop: yes

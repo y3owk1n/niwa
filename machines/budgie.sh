@@ -1,4 +1,4 @@
-# Budgie on Fedora 44, at 160% scale. It runs on labwc.
+# Budgie on Fedora 44. It runs on labwc.
 # image: fedora-44
 # parts: linux desktop fedora desktop-fedora tty autostart wayland
 # desktop: yes

@@ -1,4 +1,4 @@
-# niri on Fedora 44, at 160% scale. It has one monitor.
+# niri on Fedora 44. It has one monitor.
 # image: fedora-44
 # parts: linux desktop fedora desktop-fedora tty wayland
 # desktop: yes

@@ -102,6 +102,7 @@ func TestCommandsReportMistakes(t *testing.T) {
 		"no machine":          {[]string{"down"}, "usage: niwa down MACHINE..."},
 		"all and a machine":   {[]string{"down", "--all", "fedora"}, "takes no machine"},
 		"wait is negative":    {[]string{"find", "--wait", "-1", "fedora", "ff00ff"}, "--wait is"},
+		"not a screen size":   {[]string{"screen", "fedora", "big"}, "big is not a scale"},
 		"check runs no times": {[]string{"check", "--times", "0"}, "--times is"},
 	} {
 		t.Run(name, func(t *testing.T) {

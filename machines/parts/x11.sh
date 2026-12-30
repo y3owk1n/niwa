@@ -7,7 +7,7 @@ E
 cat > /etc/niwa/start <<'E'
 #!/bin/sh
 dbus-update-activation-environment --systemd DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE
-/etc/niwa/screen 1920 1200 1.6
+/etc/niwa/screen 1920 1200 1
 E
 cat > /etc/niwa/screen <<'E'
 #!/bin/sh

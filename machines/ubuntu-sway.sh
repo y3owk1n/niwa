@@ -1,4 +1,4 @@
-# Sway on Ubuntu 26.04, at 160% scale.
+# Sway on Ubuntu 26.04.
 # image: ubuntu-26.04
 # parts: linux desktop debian desktop-debian tty wayland sway
 # desktop: yes

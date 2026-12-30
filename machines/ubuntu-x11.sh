@@ -1,4 +1,4 @@
-# X11 with Openbox on Ubuntu 26.04, at 160% scale.
+# X11 with Openbox on Ubuntu 26.04.
 # image: ubuntu-26.04
 # parts: linux desktop debian desktop-debian tty x11
 # desktop: yes

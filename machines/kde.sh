@@ -1,4 +1,4 @@
-# KDE Plasma, at 160% scale.
+# KDE Plasma.
 # image: fedora-44
 # parts: linux desktop fedora desktop-fedora autostart
 # desktop: yes
@@ -6,7 +6,7 @@ dnf install -y -q plasma-desktop plasma-workspace kwin kscreen sddm sddm-wayland
 dnf remove -y -q plasma-welcome || true
 cat > /etc/niwa/start <<'X'
 #!/bin/sh
-/etc/niwa/screen 1920 1200 1.6
+/etc/niwa/screen 1920 1200 1
 X
 cat > /etc/niwa/screen <<'X'
 #!/bin/sh

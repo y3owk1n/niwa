@@ -310,8 +310,8 @@ func commands() *cobra.Command {
 			}
 			return m.monitors(args[0])
 		}),
-		onMonitor(onMachine("screen MACHINE WIDTHxHEIGHT [SCALE]", "Set the size and scale of a monitor", func(m machine, args []string) error {
-			return m.screen(monitor, args[0], append(args[1:], "1")[0])
+		onMonitor(onMachine("screen MACHINE WIDTHxHEIGHT|SCALE [SCALE]", "Set the size and scale of a monitor", func(m machine, args []string) error {
+			return m.screen(monitor, args)
 		})),
 	)
 	return root

@@ -326,15 +326,30 @@ func whole(monitors []box) box {
 	return all
 }
 
-// screen sets the size and scale of a monitor. Each desktop has its own way, in
-// /etc/niwa/screen.
-func (m machine) screen(monitor int, size, scale string) error {
+// screen sets the size and scale of a monitor, or its scale alone. Each desktop has
+// its own way, in /etc/niwa/screen.
+func (m machine) screen(monitor int, args []string) error {
 	var w, h int
-	if _, err := fmt.Sscanf(size, "%dx%d", &w, &h); err != nil {
-		return fmt.Errorf("%s is not a size such as 1920x1200", size)
+	scale := args[0]
+	_, err := fmt.Sscanf(args[0], "%dx%d", &w, &h)
+	sized := err == nil
+	if sized {
+		scale = append(args[1:], "1")[0]
+	} else if len(args) > 1 {
+		return fmt.Errorf("%s is not a size such as 1920x1200", args[0])
 	}
 	if f, err := strconv.ParseFloat(scale, 64); err != nil || f <= 0 {
 		return fmt.Errorf("%s is not a scale such as 1.5", scale)
+	}
+	if !sized && !m.windows() {
+		p, err := m.picture(monitor)
+		if err != nil {
+			return err
+		}
+		if m.off(monitor, p) {
+			return m.offError(monitor)
+		}
+		w, h = p.w, p.h
 	}
 	return m.desktopScript("screen", strconv.Itoa(w), strconv.Itoa(h), scale, fmt.Sprintf("Virtual-%d", monitor))
 }
