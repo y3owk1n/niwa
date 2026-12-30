@@ -10,18 +10,18 @@ Only the newest commit of `main` gets security fixes.
 
 ## What niwa protects, and what it does not
 
-A machine keeps your tool's changes away from your Mac. It is not a sandbox for
+A machine keeps your tool's changes away from your computer. It is not a sandbox for
 code that you do not trust:
 
-- **A `niwa.toml` runs commands on your Mac.** `build`, `prepare`, and every check
-  run as your user. Read them before you run `niwa check` in a repo that is not
+- **A `niwa.toml` runs commands on your computer.** `build`, `prepare`, and every
+  check run as your user. Read them before you run `niwa check` in a repo that is not
   yours.
-- **A machine can reach your Mac.** Programs on it can connect to services that
-  listen only on `127.0.0.1` of your Mac, through the address `192.168.5.2`.
+- **A machine can reach your computer.** Programs on it can connect to services that
+  listen only on `127.0.0.1` of your computer, through the address `192.168.5.2`.
 - **A machine can reach the internet.**
 - **The user on a machine is an administrator.** `sudo` needs no password.
 
-SSH and the screen of each machine listen only on `127.0.0.1` of your Mac.
+SSH and the screen of each machine listen only on `127.0.0.1` of your computer.
 
 ## Downloads
 
