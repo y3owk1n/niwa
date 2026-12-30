@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -38,11 +39,23 @@ func run(args []string) error {
 	return err
 }
 
+// version is set by the builds of releases and of oku.
+var version string
+
+// ownVersion is the version of this program. Other builds have what Go noted.
+func ownVersion() string {
+	if info, ok := debug.ReadBuildInfo(); ok && version == "" {
+		return info.Main.Version
+	}
+	return version
+}
+
 func commands() *cobra.Command {
 	cobra.EnableCommandSorting = false // the order below is the order of use
 	root := &cobra.Command{
 		Use:           "niwa",
 		Short:         "Test a tool on disposable Linux and Windows desktops",
+		Version:       ownVersion(),
 		SilenceErrors: true,
 		SilenceUsage:  true,
 	}

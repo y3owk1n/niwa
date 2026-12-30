@@ -26,7 +26,7 @@ deps = [{ ref = "./.oku/lima.toml", version = "~2.3" }, "./.oku/qemu.toml"]
 vendor = "go"
 
 [[build.step]]
-run = "mkdir -p {{prefix}}/libexec && go build -mod=vendor -trimpath -ldflags='-s -w' -o {{prefix}}/libexec/niwa ."
+run = "mkdir -p {{prefix}}/libexec && go build -mod=vendor -trimpath -ldflags='-s -w -X main.version={{version}}' -o {{prefix}}/libexec/niwa ."
 shell = "sh"
 env = { CGO_ENABLED = "0", GOFLAGS = "-buildvcs=false" }
 
