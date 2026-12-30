@@ -489,7 +489,12 @@ for i in $(seq 30); do
 done`
 
 // finished changes when finish does. ready then saves a machine again, without a new build.
-const finished = "2"
+func (m machine) finished() string {
+	if m.windows() {
+		return "3"
+	}
+	return "2"
+}
 
 // finish boots a machine from its built disk, and saves it as "base".
 func (m machine) finish(r recipe) error {
@@ -506,7 +511,7 @@ func (m machine) finish(r recipe) error {
 		}
 		time.Sleep(settle)
 		if m.windows() {
-			if err := errors.Join(m.monitors("1"), m.openEdgeOnce(), m.quietWindows()); err != nil {
+			if err := errors.Join(m.hidePointer(), m.monitors("1"), m.openEdgeOnce(), m.quietWindows()); err != nil {
 				return err
 			}
 		} else {
@@ -640,7 +645,7 @@ func (m machine) sign(sum string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(m.signature(), []byte(sum+"\n"+qemu+"\n"+processor()+"\n"+finished+"\n"), 0o644)
+	return os.WriteFile(m.signature(), []byte(sum+"\n"+qemu+"\n"+processor()+"\n"+m.finished()+"\n"), 0o644)
 }
 
 // ready makes sure that the machine has a saved state that loads here. One from another
@@ -664,7 +669,7 @@ func (m machine) ready() error {
 	b, _ := os.ReadFile(m.signature()) // a build that was cut off has none
 	was := append(strings.Split(string(b), "\n"), "", "", "")
 	qemu, err := qemuVersion()
-	if err != nil || saved && was[1] == qemu && was[2] == processor() && was[3] == finished {
+	if err != nil || saved && was[1] == qemu && was[2] == processor() && was[3] == m.finished() {
 		return err
 	}
 	fmt.Fprintf(os.Stderr, "%s: its saved states are from another niwa, QEMU, or processor, saving it again\n", m)

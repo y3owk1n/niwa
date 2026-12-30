@@ -249,6 +249,26 @@ func (m machine) openEdgeOnce() error {
 	return nil
 }
 
+// hidePointer has the graphics cards draw the pointer, as on Linux. Windows would draw it
+// into the screen, over the text that a check reads.
+func (m machine) hidePointer() error {
+	var errs bytes.Buffer
+	if err := m.ssh(powershellCommand(windowsPointer), nil, io.Discard, &errs); err != nil {
+		return fmt.Errorf("move the pointer to the graphics card: %w\n%s", err, tail(errs.Bytes(), 5))
+	}
+	return nil
+}
+
+const windowsPointer = `$ProgressPreference = 'SilentlyContinue'
+$ErrorActionPreference = 'Stop'
+foreach ($card in Get-PnpDevice -Class Display -Status OK) {
+  $key = (Get-PnpDeviceProperty -InstanceId $card.InstanceId -KeyName DEVPKEY_Device_Driver).Data
+  Set-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Class\$key" HWCursor 1
+  pnputil /restart-device $card.InstanceId | Out-Null
+  if ($LASTEXITCODE) { throw "the graphics card did not restart: $LASTEXITCODE" }
+}
+Start-Sleep 3`
+
 // quietWindows turns off what Windows does by itself, and waits until it is quiet. A reset
 // sets the clock forward, and every job that was due since the save would start at once.
 // Some jobs belong to the SYSTEM account, so a job of that account turns them off.
