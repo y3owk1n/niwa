@@ -390,7 +390,7 @@ func (m machine) build(replace bool) error {
 			return errors.New("the windows machine is Windows for ARM, and this computer has an x86-64 processor, so niwa cannot run it yet")
 		}
 		config, limit, options = fmt.Sprintf(windowsTemplate, r.image), "60m", windowsInstall
-		root = `powershell -NoProfile -ExecutionPolicy Bypass -Command "iex ([Console]::In.ReadToEnd())"`
+		root = windowsAdmin
 	}
 	if err := errors.Join(hostReady(), qemuSaves()); err != nil {
 		return err

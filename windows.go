@@ -249,14 +249,22 @@ func (m machine) openEdgeOnce() error {
 	return nil
 }
 
+// windowsAdmin runs a script from its input, because a command line has at most 8191
+// characters.
+const windowsAdmin = `powershell -NoProfile -ExecutionPolicy Bypass -Command "iex ([Console]::In.ReadToEnd())"`
+
+func (m machine) asAdmin(what, script string) error {
+	var errs bytes.Buffer
+	if err := m.ssh(windowsAdmin, strings.NewReader(script), io.Discard, &errs); err != nil {
+		return fmt.Errorf("%s: %w\n%s", what, err, tail(errs.Bytes(), 5))
+	}
+	return nil
+}
+
 // hidePointer has the graphics cards draw the pointer, as on Linux. Windows would draw it
 // into the screen, over the text that a check reads.
 func (m machine) hidePointer() error {
-	var errs bytes.Buffer
-	if err := m.ssh(powershellCommand(windowsPointer), nil, io.Discard, &errs); err != nil {
-		return fmt.Errorf("move the pointer to the graphics card: %w\n%s", err, tail(errs.Bytes(), 5))
-	}
-	return nil
+	return m.asAdmin("move the pointer to the graphics card", windowsPointer)
 }
 
 const windowsPointer = `$ProgressPreference = 'SilentlyContinue'
@@ -273,11 +281,7 @@ Start-Sleep 3`
 // sets the clock forward, and every job that was due since the save would start at once.
 // Some jobs belong to the SYSTEM account, so a job of that account turns them off.
 func (m machine) quietWindows() error {
-	var errs bytes.Buffer
-	if err := m.ssh(powershellCommand(windowsQuiet), nil, io.Discard, &errs); err != nil {
-		return fmt.Errorf("turn off the jobs of Windows: %w\n%s", err, tail(errs.Bytes(), 5))
-	}
-	return nil
+	return m.asAdmin("turn off the jobs of Windows", windowsQuiet)
 }
 
 const windowsQuiet = `$ProgressPreference = $WarningPreference = 'SilentlyContinue'
@@ -297,6 +301,17 @@ foreach ($name in 'UsoSvc', 'wuauserv', 'edgeupdate', 'edgeupdatem') {
 }
 Get-Process MicrosoftEdgeUpdate, MoUsoCoreWorker -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Set-MpPreference -ScanScheduleDay Never -RemediationScheduleDay Never -SignatureScheduleDay Never -SignatureUpdateInterval 0 -SignatureUpdateCatchupInterval 0 -DisableCatchupQuickScan $true -DisableCatchupFullScan $true
+# OneDrive and the tips of Windows open over the program of a check, and take its focus.
+Get-Process OneDrive, OneDrive.Sync.Service -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Remove-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run OneDrive -ErrorAction SilentlyContinue
+$policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OneDrive'
+New-Item -Force $policy | Out-Null
+Set-ItemProperty $policy DisableFileSyncNGSC 1
+$tips = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager'
+foreach ($name in 'SoftLandingEnabled', 'SystemPaneSuggestionsEnabled', 'SilentInstalledAppsEnabled', 'SubscribedContent-338389Enabled') { Set-ItemProperty $tips $name 0 }
+$setup = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement'
+if (!(Test-Path $setup)) { New-Item $setup | Out-Null }
+Set-ItemProperty $setup ScoobeSystemSettingEnabled 0
 $quiet = 0
 foreach ($i in 1..60) {
   Start-Sleep 2
