@@ -85,44 +85,67 @@ func story(steps, to string, start time.Time) string {
 	if len(files) == 0 {
 		return ""
 	}
+	commands, results := make([]string, len(files)), make([]string, len(files))
+	for i, f := range files {
+		b, _ := os.ReadFile(f)
+		commands[i], results[i], _ = strings.Cut(string(b), "\n")
+	}
 	text := "Each picture shows the screen just before its command.\n\n"
 	number := 0
 	for i := 0; i < len(files); {
-		b, _ := os.ReadFile(files[i])
-		command, result, _ := strings.Cut(string(b), "\n")
-		first, times := files[i], 0
-		for ; i < len(files); i++ { // a loop that waits for something is one step
-			b, _ := os.ReadFile(files[i])
-			again, last, _ := strings.Cut(string(b), "\n")
-			if again != command {
-				break
+		length, times := loop(commands[i:])
+		for j := range length {
+			number++
+			first, result := files[i+j], results[i+j+(times-1)*length]
+			var began int64
+			_, _ = fmt.Sscanf(filepath.Base(first), "%d-", &began)
+			text += fmt.Sprintf("%6.1fs  niwa %s", time.Unix(0, began).Sub(start).Seconds(), commands[i+j])
+			if times > 1 && length > 1 {
+				text += fmt.Sprintf("  (%d times, in turn)", times)
+			} else if times > 1 {
+				text += fmt.Sprintf("  (%d times)", times)
 			}
-			result = last
-			times++
-		}
-		number++
-		var began int64
-		_, _ = fmt.Sscanf(filepath.Base(first), "%d-", &began)
-		text += fmt.Sprintf("%6.1fs  niwa %s", time.Unix(0, began).Sub(start).Seconds(), command)
-		if times > 1 {
-			text += fmt.Sprintf("  (%d times)", times)
-		}
-		if result != "" {
-			text += "\n         " + result
-		}
-		for on := 1; on <= 2; on++ {
-			name := fmt.Sprintf("step-%02d-monitor-%d.png", number, on)
-			if savePicture(fmt.Sprintf("%s.%d.ppm", strings.TrimSuffix(first, ".step"), on), filepath.Join(to, name)) == nil {
-				text += "\n         " + name
+			if result != "" {
+				text += "\n         " + result
 			}
+			for on := 1; on <= 2; on++ {
+				name := fmt.Sprintf("step-%02d-monitor-%d.png", number, on)
+				if savePicture(fmt.Sprintf("%s.%d.ppm", strings.TrimSuffix(first, ".step"), on), filepath.Join(to, name)) == nil {
+					text += "\n         " + name
+				}
+			}
+			text += "\n"
 		}
-		text += "\n"
+		i += length * times
 	}
 	file := filepath.Join(to, "steps.txt")
 	if os.WriteFile(file, []byte(text), 0o644) != nil {
 		return ""
 	}
 	return file
+}
+
+// loop finds a loop that waits for something at the start of the commands, such as one
+// that looks at both monitors in turn. It returns how many commands the loop has, and how
+// often it ran. A command that changes the screen is in no longer loop, because its
+// pictures matter.
+func loop(commands []string) (length, times int) {
+	for length = 1; length <= 4 && 2*length <= len(commands); length++ {
+		if length > 1 && slices.ContainsFunc(commands[:length], changesScreen) {
+			break
+		}
+		for times = 1; (times+1)*length <= len(commands) && slices.Equal(commands[:length], commands[times*length:(times+1)*length]); times++ {
+		}
+		if times > 1 {
+			return length, times
+		}
+	}
+	return 1, 1
+}
+
+func changesScreen(command string) bool {
+	name, _, _ := strings.Cut(command, " ")
+	return slices.Contains(acts, name)
 }
 
 func savePicture(ppm, to string) error {
