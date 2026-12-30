@@ -320,13 +320,15 @@ func (m machine) listMonitors() error {
 	if err != nil {
 		return err
 	}
+	var out strings.Builder // one write, because head -1 in a script ends a command that writes on
 	for i, b := range all {
 		p, err := m.picture(i + 1)
 		if err != nil {
 			return err
 		}
-		fmt.Printf("%g %g %g %g %.4g\n", b.X, b.Y, b.W, b.H, float64(p.w)/b.W)
+		fmt.Fprintf(&out, "%g %g %g %g %.4g\n", b.X, b.Y, b.W, b.H, float64(p.w)/b.W)
 	}
+	fmt.Print(out.String())
 	return nil
 }
 

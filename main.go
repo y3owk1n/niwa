@@ -344,9 +344,11 @@ func commands() *cobra.Command {
 			} else {
 				found, err = m.findColour(monitor, args[0], limit())
 			}
+			var out strings.Builder
 			for _, at := range found {
-				fmt.Println(at.Min.X, at.Min.Y, at.Dx(), at.Dy())
+				fmt.Fprintln(&out, at.Min.X, at.Min.Y, at.Dx(), at.Dy())
 			}
+			fmt.Print(out.String())
 			return err
 		})), 1), "it is there and stands still"),
 		onMonitor(onMachine("read MACHINE", "Print the text on the screen, as X Y WIDTH HEIGHT TEXT", func(m machine, _ []string) error { return m.read(monitor) })),

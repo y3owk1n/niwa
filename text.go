@@ -70,9 +70,11 @@ func (m machine) read(monitor int) error {
 		return m.offError(monitor)
 	}
 	lines, err := reader.Read(context.Background(), p.image(), 1)
+	var out strings.Builder
 	for _, l := range lines {
-		fmt.Println(l.Box.Min.X, l.Box.Min.Y, l.Box.Dx(), l.Box.Dy(), lineText(l))
+		fmt.Fprintln(&out, l.Box.Min.X, l.Box.Min.Y, l.Box.Dx(), l.Box.Dy(), lineText(l))
 	}
+	fmt.Print(out.String())
 	return err
 }
 
