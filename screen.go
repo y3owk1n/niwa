@@ -377,7 +377,22 @@ func (m machine) screen(monitor int, args []string) error {
 		}
 		w, h = p.w, p.h
 	}
-	return m.desktopScript("screen", strconv.Itoa(w), strconv.Itoa(h), scale, fmt.Sprintf("Virtual-%d", monitor))
+	if err := m.desktopScript("screen", strconv.Itoa(w), strconv.Itoa(h), scale, fmt.Sprintf("Virtual-%d", monitor)); err != nil {
+		return err
+	}
+	// The desktop can need a moment, or succeed and take another size.
+	for end := time.Now().Add(3 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+		p, err := m.picture(monitor)
+		if err != nil || p.w == w && p.h == h {
+			return err
+		}
+		if time.Now().After(end) {
+			if m.off(monitor, p) {
+				return nil
+			}
+			return fmt.Errorf("monitor %d of %s did not take %dx%d, it has %dx%d", monitor, m, w, h, p.w, p.h)
+		}
+	}
 }
 
 // monitors turns the second monitor on or off.
