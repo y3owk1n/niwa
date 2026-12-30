@@ -24,3 +24,6 @@ echo "hl.monitor({ output = '$o', mode = '$1x$2@60', position = '$at', scale = $
 hyprctl reload > /dev/null
 E
 chown -R lab:lab /home/lab/.config
+# The kernel hides the pointer of the graphics card from Hyprland, which then draws its
+# own into the screen, over the text that a check reads. The old interface has no such rule.
+sed -i '1i export AQ_NO_ATOMIC=1' /home/lab/.bash_profile
