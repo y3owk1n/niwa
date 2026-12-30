@@ -66,7 +66,7 @@ func commands() *cobra.Command {
 		}
 		root.AddCommand(commands...)
 	}
-	var monitor, wait, times int
+	var monitor, wait, times, jobs int
 	var again, old, all, failed bool
 	var text string
 	// onMonitor adds --monitor to a command.
@@ -176,10 +176,14 @@ func commands() *cobra.Command {
 			if times < 1 {
 				return errors.New("--times is a number from 1")
 			}
-			return check(args, times, failed)
+			if jobs < 1 {
+				return errors.New("--jobs is a number from 1")
+			}
+			return check(args, times, jobs, failed)
 		},
 	}
 	checks.Flags().BoolVar(&failed, "failed", false, "run only what failed the last time")
+	checks.Flags().IntVar(&jobs, "jobs", 1, "how many checks of a machine run at the same time, on copies of it")
 	checks.Flags().IntVar(&times, "times", 1, "how often to run each check, to find one that fails sometimes")
 
 	var openPage *cobra.Command

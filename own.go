@@ -212,3 +212,42 @@ func (m machine) copyFor(t *tool, c machine, busy bool) error {
 	}
 	return err
 }
+
+// jobCopy makes a copy that shares the checks of a machine for one run, and is gone after
+// drop. The machine is locked, so an old copy is from a niwa that was killed.
+func (t *tool) jobCopy(m machine, number int) (c machine, drop func(), err error) {
+	c = machine(fmt.Sprintf("%s-job%d", m, number))
+	if dir, _ := c.owner(); c.exists() && dir == "" {
+		return c, nil, fmt.Errorf("%s exists", c)
+	}
+	unlock, err := c.lock()
+	if err != nil {
+		return c, nil, err
+	}
+	remove := func() error {
+		if !c.exists() {
+			return nil
+		}
+		return errors.Join(c.discard(), c.delete())
+	}
+	drop = func() {
+		if err := remove(); err != nil {
+			fmt.Fprintf(os.Stderr, "%s: could not delete it: %v\n", c, err)
+		}
+		unlock()
+	}
+	var q *qmp
+	err = remove()
+	if err == nil && m.running() {
+		if q, err = m.qmp(); err == nil {
+			defer q.conn.Close()
+		}
+	}
+	if err == nil {
+		err = m.clone(c, t.place()+"\n"+m.called(), q, onlyShared)
+	}
+	if err != nil {
+		drop()
+	}
+	return c, drop, err
+}

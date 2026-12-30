@@ -317,6 +317,7 @@ type room struct {
 	left        sync.Cond
 	size, taken int // GB
 	machines    int
+	waiting     int
 }
 
 func newRoom() *room {
@@ -367,9 +368,26 @@ func (r *room) fits(gb int) bool { return r.machines < 3 && r.taken+gb <= r.size
 func (r *room) enter(gb int) (leave func()) {
 	r.Lock()
 	defer r.Unlock()
+	r.waiting++
 	for r.machines > 0 && !r.fits(gb) {
 		r.left.Wait()
 	}
+	r.waiting--
+	return r.add(gb)
+}
+
+// tryEnter is enter for a machine that only makes the checks faster. It returns nil when
+// there is no room now, or when another machine waits for it.
+func (r *room) tryEnter(gb int) (leave func()) {
+	r.Lock()
+	defer r.Unlock()
+	if r.waiting > 0 || !r.fits(gb) {
+		return nil
+	}
+	return r.add(gb)
+}
+
+func (r *room) add(gb int) (leave func()) {
 	r.machines++
 	r.taken += gb
 	return func() {
@@ -387,8 +405,8 @@ const skipped = 77
 
 // check runs every check on every machine, or the named ones. Machines run at
 // the same time. Each check starts from a freshly reset machine. With again, it runs
-// only what failed the last time.
-func check(args []string, times int, again bool) error {
+// only what failed the last time. With jobs, copies of a machine share its checks.
+func check(args []string, times, jobs int, again bool) error {
 	t, err := loadTool()
 	if err != nil {
 		return err
@@ -446,21 +464,81 @@ func check(args []string, times int, again bool) error {
 	var mu sync.Mutex
 	failed := 0
 	verdicts := map[[2]string][]string{} // of a machine and a check
-	room, total := newRoom(), 0
+	room, total, most := newRoom(), 0, 0
 	var mine []string
 	for _, name := range machines {
 		total += machine(name).memory()
+		most += machine(name).memory() * min(jobs, times*len(due[name]))
 		mine = append(mine, string(own(name)))
 	}
-	if err := room.share(total, mine); err != nil {
+	if err := room.share(most, mine); err != nil {
 		return err
 	}
 	crowded := len(machines) > 3 || total > room.size
 	stop, done := untilStopped()
 	defer done()
+	var saving sync.Mutex // the same check can fail on two copies at once
+	// one runs a check, and tells whether it failed.
+	one := func(m machine, tag string, broken error, name, c string, start time.Time) bool {
+		if broken == nil {
+			mu.Lock()
+			fmt.Fprintf(os.Stderr, "RUN   %-16s %s\n", name, c)
+			mu.Unlock()
+		}
+		err, out, skip, ran := broken, "", false, false
+		if err == nil {
+			err = t.fresh(m, tag)
+		}
+		steps, begun := "", time.Now()
+		if err == nil {
+			steps, err = os.MkdirTemp("", "niwa-steps")
+		}
+		if err == nil {
+			ran = true
+			out, err = t.script(stop, m, filepath.Join(t.dir, t.Checks, c), stepsFolder+"="+steps)
+			if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && exit.ExitCode() == skipped {
+				skip, err = true, nil
+			}
+		}
+		defer os.RemoveAll(steps)
+		if stop.Err() != nil { // the check has no result
+			return true
+		}
+		saving.Lock()
+		defer saving.Unlock()
+		key, left := [2]string{name, c}, t.failure(machine(name), c)
+		if err != nil {
+			err = errors.Join(err, os.RemoveAll(left), os.MkdirAll(left, 0o755))
+		} else if !slices.Contains(verdicts[key], "FAIL") { // with --times, a pass does not undo a failure
+			err = os.RemoveAll(left)
+		}
+		if err != nil && ran {
+			out += t.evidence(m, left)
+			if file := story(steps, left, begun); file != "" {
+				out += "\nsee " + file
+			}
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		verdict := "PASS"
+		if skip {
+			verdict = "SKIP"
+		} else if err != nil {
+			verdict = "FAIL"
+			failed++
+			out = strings.TrimSpace(out + "\n" + err.Error())
+		}
+		verdicts[key] = append(verdicts[key], verdict)
+		fmt.Printf("%s  %-16s %-18s %5.1fs\n", verdict, name, c, time.Since(start).Seconds())
+		if verdict != "PASS" && out != "" {
+			fmt.Println("      " + strings.ReplaceAll(out, "\n", "\n      "))
+		}
+		return err != nil
+	}
 	for _, name := range machines {
 		wg.Go(func() {
-			defer room.enter(machine(name).memory())()
+			gb := machine(name).memory()
+			defer room.enter(gb)()
 			if stop.Err() != nil {
 				return
 			}
@@ -474,7 +552,15 @@ func check(args []string, times int, again bool) error {
 					defer func() { _ = m.discard() }()
 				}
 			}
-			for i, c := range slices.Repeat(due[name], times) {
+			queue := make(chan string, times*len(due[name]))
+			for _, c := range slices.Repeat(due[name], times) {
+				queue <- c
+			}
+			close(queue)
+			var copies sync.WaitGroup
+			defer copies.Wait()
+			number := 1
+			for c := range queue {
 				if stop.Err() != nil {
 					return
 				}
@@ -482,60 +568,31 @@ func check(args []string, times int, again bool) error {
 				if tag == "" && broken == nil {
 					tag, broken = t.prepare(stop, m)
 				}
-				if broken == nil {
-					mu.Lock()
-					fmt.Fprintf(os.Stderr, "RUN   %-16s %s\n", name, c)
-					mu.Unlock()
-				}
-				err, out, skip, ran := broken, "", false, false
-				if err == nil {
-					err = t.fresh(m, tag)
-				}
-				steps, begun := "", time.Now()
-				if err == nil {
-					steps, err = os.MkdirTemp("", "niwa-steps")
-				}
-				if err == nil {
-					ran = true
-					out, err = t.script(stop, m, filepath.Join(t.dir, t.Checks, c), stepsFolder+"="+steps)
-					if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && exit.ExitCode() == skipped {
-						skip, err = true, nil
+				for broken == nil && number < jobs && len(queue) > 0 {
+					leave := room.tryEnter(gb)
+					if leave == nil {
+						break
 					}
-				}
-				if stop.Err() != nil { // the check has no result
-					_ = os.RemoveAll(steps)
-					keep = true
-					return
-				}
-				left := t.failure(machine(name), c)
-				if err != nil {
-					err = errors.Join(err, os.RemoveAll(left), os.MkdirAll(left, 0o755))
-				} else if i < len(due[name]) { // with --times, a later pass does not undo a failure
-					err = os.RemoveAll(left)
-				}
-				if err != nil && ran {
-					out += t.evidence(m, left)
-					if file := story(steps, left, begun); file != "" {
-						out += "\nsee " + file
+					number++
+					extra, drop, err := t.jobCopy(m, number)
+					if err != nil {
+						leave()
+						fmt.Fprintf(os.Stderr, "%s: its checks run one after another, no copy for them: %v\n", name, err)
+						number = jobs
+						break
 					}
+					copies.Go(func() {
+						defer leave()
+						defer drop()
+						for c := range queue {
+							if stop.Err() != nil {
+								return
+							}
+							one(extra, tag, nil, name, c, time.Now())
+						}
+					})
 				}
-				_ = os.RemoveAll(steps)
-				keep = err != nil
-				mu.Lock()
-				verdict := "PASS"
-				if skip {
-					verdict = "SKIP"
-				} else if err != nil {
-					verdict = "FAIL"
-					failed++
-					out = strings.TrimSpace(out + "\n" + err.Error())
-				}
-				verdicts[[2]string{name, c}] = append(verdicts[[2]string{name, c}], verdict)
-				fmt.Printf("%s  %-16s %-18s %5.1fs\n", verdict, name, c, time.Since(start).Seconds())
-				if verdict != "PASS" && out != "" {
-					fmt.Println("      " + strings.ReplaceAll(out, "\n", "\n      "))
-				}
-				mu.Unlock()
+				keep = one(m, tag, broken, name, c, start)
 			}
 		})
 	}

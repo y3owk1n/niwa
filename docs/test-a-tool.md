@@ -59,6 +59,10 @@ To run less, name the checks, the machines, or both, as in
 
 After you fixed something, `niwa check --failed` runs only what failed the last time.
 
+When a machine has many checks, `niwa check --jobs 3` runs three of them at the same time,
+each on its own copy of the machine. After a failure on a copy, only the screenshots and
+the other files stay. Run that check alone to look at the machine.
+
 When a check does not fit a machine, print the reason and exit with 77. The result is then
 `SKIP`, not `FAIL`.
 
