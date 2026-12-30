@@ -21,9 +21,12 @@ type qmp struct {
 }
 
 func (m machine) qmp() (*qmp, error) {
+	if err := m.on(); err != nil {
+		return nil, err
+	}
 	c, err := net.Dial("unix", filepath.Join(m.dir(), "qmp.sock"))
 	if err != nil {
-		return nil, fmt.Errorf("%s is not running: %w", m, err)
+		return nil, fmt.Errorf("reach QEMU of %s: %w", m, err)
 	}
 	q := &qmp{c, json.NewDecoder(c)}
 	var hello any
@@ -77,14 +80,23 @@ var shifted = map[rune]string{
 
 func (q *qmp) press(keys ...string) error {
 	var codes []map[string]string
-	for _, k := range keys {
-		k = strings.ToLower(k)
+	named := map[string]string{} // what the user called each key
+	for _, key := range keys {
+		k := strings.ToLower(key)
 		if name, ok := keyNames[k]; ok {
 			k = name
 		}
+		named[k] = key
 		codes = append(codes, map[string]string{"type": "qcode", "data": k})
 	}
 	err := q.do("send-key", map[string]any{"keys": codes, "hold-time": 40})
+	if err != nil {
+		for k, key := range named {
+			if strings.HasSuffix(err.Error(), "does not accept value '"+k+"'") {
+				err = fmt.Errorf("%q is not a key", key)
+			}
+		}
+	}
 	time.Sleep(80 * time.Millisecond)
 	return err
 }
@@ -103,7 +115,7 @@ func (m machine) typeText(text string) error {
 			keys = []string{"shift", string(r)}
 		}
 		if err := q.press(keys...); err != nil {
-			return fmt.Errorf("cannot type %q: %w", r, err)
+			return fmt.Errorf("cannot type %q, niwa has the keys of a US keyboard: %w", r, err)
 		}
 	}
 	return nil
