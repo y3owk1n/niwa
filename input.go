@@ -157,7 +157,7 @@ func (m machine) pointer(monitor int) (*pointer, error) {
 			all = at
 		}
 	} else if monitor > 1 {
-		return nil, fmt.Errorf("monitor %d of %s is off, run: niwa monitors %s %d", monitor, m, m, monitor)
+		return nil, m.offError(monitor)
 	}
 	q, err := m.qmp()
 	if err != nil {
