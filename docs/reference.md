@@ -76,6 +76,10 @@ that does not fit the machine exits with 77. niwa then prints `SKIP`, and does n
 it as a failure. niwa prints the output only when a check does not pass. When a check
 starts, niwa prints a `RUN` line to stderr. Its result goes to stdout.
 
+When a check ends or takes longer than `timeout`, niwa also ends every program that it
+started on your computer. Ctrl+C ends the checks that run, and niwa prints the results so
+far. Press it again to end niwa at once.
+
 When a check fails, `steps.txt` lists the niwa commands that it ran, with the time and
 the error of each. Next to it are pictures of the screen from just before each command
 that changes the screen, for the last 40 of them. The text that a check types is in

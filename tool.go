@@ -7,11 +7,13 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/BurntSushi/toml"
@@ -200,20 +202,40 @@ func (m machine) unpack(files []string, script string) error {
 	return errors.Join(err, tar.Wait())
 }
 
+var errStopped = errors.New("stopped by ctrl+c")
+
+// untilStopped ends at the first ctrl+c. The second one then ends niwa at once.
+func untilStopped() (ctx context.Context, done func()) {
+	ctx, done = signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	context.AfterFunc(ctx, done)
+	return ctx, done
+}
+
 // script runs one of the tool's executables on this computer, with the
-// machine's name as its argument.
-func (t *tool) script(m machine, path string, env ...string) (string, error) {
+// machine's name as its argument. Nothing that it started outlives it, because that
+// could still click in the next check.
+func (t *tool) script(stop context.Context, m machine, path string, env ...string) (string, error) {
 	limit := time.Duration(t.Timeout) * time.Second
-	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	ctx, cancel := context.WithTimeout(stop, limit)
 	defer cancel()
 	c, err := t.command(ctx, path, m.called())
 	if err != nil {
 		return "", err
 	}
 	c.Env = append(append(c.Env, "NIWA_RECIPE="+m.kind(), ownMachine+"="+m.called()+"="+string(m)), env...)
+	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	c.Cancel = func() error { return syscall.Kill(-c.Process.Pid, syscall.SIGTERM) }
 	c.WaitDelay = time.Second // what it started can keep the output open
 	out, err := c.CombinedOutput()
-	if ctx.Err() != nil {
+	if c.Process != nil {
+		_ = syscall.Kill(-c.Process.Pid, syscall.SIGKILL)
+	}
+	if errors.Is(err, exec.ErrWaitDelay) { // the script itself succeeded
+		err = nil
+	}
+	if stop.Err() != nil {
+		err = errStopped
+	} else if ctx.Err() != nil {
 		err = fmt.Errorf("stopped after %s, see timeout in docs/reference.md", limit)
 	}
 	return strings.TrimSpace(string(out)), err
@@ -222,7 +244,7 @@ func (t *tool) script(m machine, path string, env ...string) (string, error) {
 // prepare builds a missing machine, and names the saved state that the tool's
 // checks start from. The first time it runs the tool's prepare script and saves
 // the result. A changed script counts as a first time.
-func (t *tool) prepare(m machine) (tag string, err error) {
+func (t *tool) prepare(stop context.Context, m machine) (tag string, err error) {
 	if err := m.ready(); err != nil {
 		return "", err
 	}
@@ -243,7 +265,7 @@ func (t *tool) prepare(m machine) (tag string, err error) {
 	if err := t.fresh(m, "base"); err != nil {
 		return "", err
 	}
-	if out, err := t.script(m, path); err != nil {
+	if out, err := t.script(stop, m, path); err != nil {
 		return "", fmt.Errorf("prepare failed on %s: %w\n%s", m, err, out)
 	}
 	for _, old := range tags { // each takes about 1 GB
@@ -272,7 +294,9 @@ func up(m machine) error {
 	if err := t.build(); err != nil {
 		return err
 	}
-	tag, err := t.prepare(m)
+	stop, done := untilStopped()
+	defer done()
+	tag, err := t.prepare(stop, m)
 	if err != nil {
 		return err
 	}
@@ -432,9 +456,14 @@ func check(args []string, times int, again bool) error {
 		return err
 	}
 	crowded := len(machines) > 3 || total > room.size
+	stop, done := untilStopped()
+	defer done()
 	for _, name := range machines {
 		wg.Go(func() {
 			defer room.enter(machine(name).memory())()
+			if stop.Err() != nil {
+				return
+			}
 			keep := false // somebody may want to look at what the last check left
 			m, unlock, broken := t.take(machine(name), &keep)
 			tag := ""
@@ -446,9 +475,12 @@ func check(args []string, times int, again bool) error {
 				}
 			}
 			for i, c := range slices.Repeat(due[name], times) {
+				if stop.Err() != nil {
+					return
+				}
 				start := time.Now()
 				if tag == "" && broken == nil {
-					tag, broken = t.prepare(m)
+					tag, broken = t.prepare(stop, m)
 				}
 				if broken == nil {
 					mu.Lock()
@@ -465,10 +497,15 @@ func check(args []string, times int, again bool) error {
 				}
 				if err == nil {
 					ran = true
-					out, err = t.script(m, filepath.Join(t.dir, t.Checks, c), stepsFolder+"="+steps)
+					out, err = t.script(stop, m, filepath.Join(t.dir, t.Checks, c), stepsFolder+"="+steps)
 					if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && exit.ExitCode() == skipped {
 						skip, err = true, nil
 					}
+				}
+				if stop.Err() != nil { // the check has no result
+					_ = os.RemoveAll(steps)
+					keep = true
+					return
 				}
 				left := t.failure(machine(name), c)
 				if err != nil {
@@ -505,6 +542,9 @@ func check(args []string, times int, again bool) error {
 	wg.Wait()
 	if len(machines) > 1 || times > 1 {
 		summary(machines, names, verdicts)
+	}
+	if stop.Err() != nil {
+		return fmt.Errorf("%w, %d failed before that", errStopped, failed)
 	}
 	if failed > 0 {
 		return fmt.Errorf("%d failed", failed)
