@@ -6,7 +6,10 @@ dnf install -y -q cosmic-session cosmic-comp cosmic-panel cosmic-files cosmic-ed
 echo cosmic > /etc/niwa/desktop
 cat > /etc/niwa/screen <<'X'
 #!/bin/sh
-cosmic-randr mode "${4:-Virtual-1}" "$1" "$2" --scale "$3"
+o=${4:-Virtual-1}
+sizes=$(sort -uV /sys/class/drm/card*-$o/modes)
+[ -z "$sizes" ] || echo "$sizes" | grep -qx "$1x$2" || { echo "COSMIC takes only these sizes: "$sizes >&2; exit 1; }
+cosmic-randr mode "$o" "$1" "$2" --scale "$3"
 X
 # COSMIC draws each monitor in a thread of its own, and Mesa's software renderer
 # crashes when one starts to draw before another is done. On one processor, with this
