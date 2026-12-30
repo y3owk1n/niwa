@@ -52,6 +52,9 @@ func (m machine) origin() string { return filepath.Join(m.dir(), "niwa-copy-of")
 
 // rebuild says how to build the machine again.
 func (m machine) rebuild() string {
+	if dir, name := m.owner(); dir != "" { // the next niwa up or check copies it again
+		return fmt.Sprintf("niwa create --again %s", name)
+	}
 	if k := m.kind(); k != string(m) {
 		return fmt.Sprintf("niwa delete %s, then niwa copy %s %s", m, k, m)
 	}
@@ -666,7 +669,7 @@ func (m machine) begin() error {
 var copyName = regexp.MustCompile(`^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$`)
 
 // copy makes a second machine from this one and its saved states.
-func (m machine) copy(to machine) (err error) {
+func (m machine) copy(to machine, owner string) error {
 	if to.exists() {
 		return fmt.Errorf("%s exists, delete it with: niwa delete %s", to, to)
 	}
@@ -685,12 +688,21 @@ func (m machine) copy(to machine) (err error) {
 	} else if !done {
 		return fmt.Errorf("%s is not built yet, run: niwa create %s", m, m)
 	}
-	if m.running() { // while it stands still, all that it saved is on the disk
-		q, err := m.qmp()
-		if err != nil {
+	var q *qmp
+	if m.running() {
+		var err error
+		if q, err = m.qmp(); err != nil {
 			return err
 		}
 		defer q.conn.Close()
+	}
+	return m.clone(to, owner, q, shareSpace)
+}
+
+// clone copies the files of the machine, for the project that owner names, if any. One
+// that runs has a connection to its QEMU.
+func (m machine) clone(to machine, owner string, q *qmp, share string) (err error) {
+	if q != nil { // while it stands still, all that it saved is on the disk
 		if err := q.do("stop", nil); err != nil {
 			return err
 		}
@@ -707,15 +719,20 @@ func (m machine) copy(to machine) (err error) {
 	if err := os.WriteFile(to.origin(), []byte(m.kind()), 0o644); err != nil {
 		return err
 	}
+	if owner != "" {
+		if err := os.WriteFile(to.ownerFile(), []byte(owner), 0o644); err != nil {
+			return err
+		}
+	}
 	files, err := os.ReadDir(m.dir())
 	if err != nil {
 		return err
 	}
 	for _, f := range files {
-		if ext := filepath.Ext(f.Name()); !f.Type().IsRegular() || ext == ".pid" || ext == ".log" {
+		if ext := filepath.Ext(f.Name()); !f.Type().IsRegular() || ext == ".pid" || ext == ".log" || f.Name() == "niwa-owner" {
 			continue
 		}
-		c := exec.Command("cp", shareSpace, filepath.Join(m.dir(), f.Name()), to.dir())
+		c := exec.Command("cp", share, filepath.Join(m.dir(), f.Name()), to.dir())
 		if out, err := c.CombinedOutput(); err != nil {
 			return fmt.Errorf("copy %s: %w\n%s", m, err, out)
 		}
@@ -1160,7 +1177,9 @@ func listMachines() error {
 		} else if note != "" {
 			note = "  " + note + ", run: " + m.rebuild()
 		}
-		if k := m.kind(); k != string(m) {
+		if dir, name := m.owner(); dir != "" {
+			note = "  copy of " + name + " for " + dir + note
+		} else if k := m.kind(); k != string(m) {
 			note = "  copy of " + k + note
 		}
 		fmt.Printf("%-16s %-8s %5.1f GB%s\n", m, state[m], float64(diskUse(m.dir()))/1e9, note)

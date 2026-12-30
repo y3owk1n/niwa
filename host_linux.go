@@ -40,6 +40,9 @@ func processor() string {
 // file system that can.
 const shareSpace = "--reflink=auto"
 
+// onlyShared also fails on every other file system.
+const onlyShared = "--reflink=always"
+
 // hostReady says what keeps this computer from running a machine. Without KVM, Lima
 // would run it many times slower.
 func hostReady() error {

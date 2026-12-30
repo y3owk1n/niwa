@@ -9,15 +9,15 @@ covers what the commands read, write, and assume.
 | --- | --- |
 | `niwa check` | Runs up to three machines at the same time, in at most half of the memory of your computer, and the checks on one machine in alphabetical order. Other machines that are on count too. When there is not enough memory, first turns off those that no niwa command used for an hour and nobody watches with `niwa view`. An argument that is not the name of a check is the name of a machine. Builds a missing machine. Exits with 1 when a check fails, and saves what it left in `~/.niwa/failed`. When not all machines can run at the same time, turns off each one that it started. `--failed` runs only the checks that failed the last time, each on the machines where it failed. `niwa clean` forgets them. `--times 5` runs each check five times, to find one that fails sometimes. With several machines or `--times`, ends with a table of the results. |
 | `niwa create` | Builds a machine again when its last build did not finish, or when you add `--again`. Keeps the old machine until the new one is ready, so both need space for a while, and brings it back when the build fails. Turns each one off when you name several. |
-| `niwa copy` | Makes `NEW` from a finished machine and its saved states, such as `niwa copy windows windows-2`. Two projects can then test at the same time. On a Mac, and on a Linux file system such as Btrfs, a copy takes space only for what changes later. A machine that runs stands still meanwhile. A copy is not built again, so delete it and copy again. |
-| `niwa list` | Prints the name, the state, and the space that `niwa delete` would free. Says when a machine should be built again, because its script changed or its build did not finish, and when another niwa builds it right now. |
+| `niwa copy` | Makes `NEW` from a finished machine and its saved states, such as `niwa copy windows windows-2`. For two projects on one machine, niwa [makes a copy by itself](test-a-tool.md#test-two-projects-at-the-same-time). On a Mac, and on a Linux file system such as Btrfs, a copy takes space only for what changes later. A machine that runs stands still meanwhile. A copy is not built again, so delete it and copy again. |
+| `niwa list` | Prints the name, the state, and the space that `niwa delete` would free. Says when a machine should be built again, because its script changed or its build did not finish, and when another niwa builds it right now. Names the project that a copy is for. |
 | `niwa start` | Starts from the saved state. That loads only with the QEMU and the kind of processor that saved it. After a change of one, niwa boots the machine and saves it again, which takes less than a minute, and runs `prepare` again. It does nothing to a machine that already runs, and it needs no `niwa.toml`. |
 | `niwa reset` | Goes back to the state from the end of `niwa create`, without your tool. `niwa up` resets and copies the tool in. Starts a machine that is off, as `niwa start` does. |
 | `niwa init` | Writes `niwa.toml` and `checks/works` in the current folder. When one of them exists, writes nothing and fails. |
-| `niwa up` | Builds a missing machine, as `niwa check` does. |
+| `niwa up` | Builds a missing machine, as `niwa check` does. Prints the name of the machine, or of the copy that your project got. The machine stays yours until it is off, or until no niwa command used it for an hour. |
 | `niwa push` | Copies `files` again. It does not run `build`. With names of files or folders, copies only those, to the same folder on the machine. |
 | `niwa down` | Turns the machine off at once. Only saved states remain. `--all` turns off every machine that no other niwa uses. |
-| `niwa clean` | Deletes the packages and images that were downloaded for a build, all but the start of the installer that a finished Windows machine keeps, and `~/.niwa/failed`. Machines and their saved states stay. Prints how much more space is free. That can be less than the size of the files, because a copy on a Mac can share its space with the original. The next build downloads again. Your own Lima machines share the images. |
+| `niwa clean` | Deletes the packages and images that were downloaded for a build, all but the start of the installer that a finished Windows machine keeps, and `~/.niwa/failed`. Also deletes the copies that niwa made for a project, unless they run. All other machines and their saved states stay. Prints how much more space is free. That can be less than the size of the files, because a copy on a Mac can share its space with the original. The next build downloads again. Your own Lima machines share the images. |
 | `niwa run` | Exits with the exit code of the command. That is 255 when the connection breaks, and niwa then says so. `--wait 10`, before the name of the machine, repeats the command for 10 seconds until it succeeds. The command then gets no input, and niwa prints only its last output. |
 | `niwa app` | Writes the output of the program to `/tmp/app.log` on the machine, or to `C:\Users\lab\app.log` on Windows. With `--wait 10`, before the name of the machine, waits up to 10 seconds until more than 1% of a monitor changes and then stands still for a moment. When nothing does, fails and prints the end of that output. |
 | `niwa open` | Opens a web address or a file in Firefox, or in Edge on Windows. A path such as `pages/form.html` starts at the folder on the machine that has the `files` of `niwa.toml`. Fails when the machine has no such file. The output of the browser is not kept. With `--wait 10`, waits as `niwa app` does. With `--monitor 2`, clicks the middle of that monitor first, and fails when the page does not show there within `--wait` or 20 seconds. |
@@ -40,7 +40,11 @@ covers what the commands read, write, and assume.
 you add `--monitor 2`. They fail when that monitor is off, except `screen` with a size.
 
 `create`, `start`, `reset`, `down`, and `delete` take several machines. Together with `up` and
-`check`, they wait while another niwa process uses the same machine.
+`check`, they wait while another niwa process uses the same machine. When that is
+another project, `up` and `check` get a copy instead.
+
+`create`, `copy`, and `delete` take the exact name of a machine. For all other commands,
+the name means the copy of the project in the current folder, if it has one.
 
 While niwa builds a machine, it says every 30 seconds which step still runs. On Linux it
 also says how much the machine received in that time.
@@ -65,7 +69,8 @@ key is an error.
 
 Both run on your computer, in the folder of `niwa.toml`, with `niwa` on `PATH`. The
 first argument is the name of the machine. `NIWA_RECIPE` has the name of its recipe.
-On a copy such as `windows-2`, that is `windows`. Exit code 0 means success. A check
+On a copy such as `windows-2`, that is `windows`. A copy that niwa made for your
+project keeps the first argument too. Exit code 0 means success. A check
 that does not fit the machine exits with 77. niwa then prints `SKIP`, and does not count
 it as a failure. niwa prints the output only when a check does not pass. When a check
 starts, niwa prints a `RUN` line to stderr. Its result goes to stdout.

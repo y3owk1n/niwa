@@ -233,6 +233,47 @@ func TestListBuild(t *testing.T) {
 	}
 }
 
+// The name of a machine means the copy that niwa made for the project of the folder.
+// clean deletes such a copy, and no other machine.
+func TestOwnCopy(t *testing.T) {
+	home, mine, other := t.TempDir(), t.TempDir(), t.TempDir()
+	t.Setenv("NIWA_HOME", home)
+	t.Setenv("HOME", home)
+	log := limactlFake(t, home, "fedora")
+	dir := filepath.Join(home, "lima", "fedora-x")
+	real, err := filepath.EvalSymlinks(mine)
+	if err := errors.Join(err, os.MkdirAll(dir, 0o755),
+		os.WriteFile(filepath.Join(dir, "lima.yaml"), nil, 0o644),
+		os.WriteFile(filepath.Join(dir, "niwa-owner"), []byte(real+"\nfedora"), 0o644),
+		os.WriteFile(filepath.Join(mine, "niwa.toml"), []byte(`name = "x"`), 0o644),
+		os.WriteFile(filepath.Join(other, "niwa.toml"), []byte(`name = "x"`), 0o644),
+	); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ folder, command, want string }{
+		{mine, "down", "fedora-x"},
+		{other, "down", "fedora"},
+		{other, "clean", "delete --force fedora-x"},
+	} {
+		if err := os.WriteFile(log, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		t.Chdir(c.folder)
+		args := []string{c.command}
+		if c.command == "down" {
+			args = append(args, "fedora")
+		}
+		_ = run(args) // the fake deletes nothing
+		b, err := os.ReadFile(log)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !regexp.MustCompile("(?m)"+c.want+"$").Match(b) || c.want != "fedora" && regexp.MustCompile("(?m) fedora$").Match(b) {
+			t.Errorf("%s in %s: want %q in:\n%s", c.command, c.folder, c.want, b)
+		}
+	}
+}
+
 // check turns off machines that nobody used for an hour when it needs their memory,
 // and no other ones.
 func TestCheckFreesMemory(t *testing.T) {

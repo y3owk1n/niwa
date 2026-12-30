@@ -52,7 +52,7 @@ func (s *step) look(c *cobra.Command, args []string) {
 	if s == nil || len(args) == 0 || !slices.Contains(acts, c.Name()) {
 		return
 	}
-	m := machine(args[0])
+	m := own(args[0])
 	for i := range 2 {
 		p, err := m.picture(i + 1)
 		if err != nil || i > 0 && !p.differs(picture{p.w, p.h, make([]byte, len(p.rgb))}) {
