@@ -26,7 +26,27 @@ func (m machine) shot(monitor int, file string) error {
 	if err != nil {
 		return err
 	}
+	if monitor > 1 {
+		p, err := m.picture(monitor)
+		if err != nil {
+			return err
+		}
+		if m.off(monitor, p) {
+			return m.offError(monitor)
+		}
+	}
 	return m.dump(monitor, path, "png")
+}
+
+// off reports whether a picture is black because its monitor is off. QEMU then draws
+// one small line of text, or nothing.
+func (m machine) off(monitor int, p picture) bool {
+	black := picture{p.w, p.h, make([]byte, len(p.rgb))}
+	return monitor > 1 && !p.differs(black) && len(m.layout()) < monitor
+}
+
+func (m machine) offError(monitor int) error {
+	return fmt.Errorf("monitor %d of %s is off, run: niwa monitors %s %d", monitor, m, m, monitor)
 }
 
 func (m machine) dump(monitor int, path, format string) error {
@@ -106,6 +126,9 @@ func (m machine) find(monitor int, what string, limit time.Duration, look func(p
 			return found, nil
 		}
 		if last = found; !time.Now().Before(end) {
+			if m.off(monitor, p) {
+				return nil, m.offError(monitor)
+			}
 			break
 		}
 	}

@@ -33,7 +33,7 @@ covers what the commands read, write, and assume.
 | `niwa screen` | Sets a scale of 1 when you name none. Does not work on Windows. |
 
 `click`, `move`, `drag`, `shot`, `find`, and `screen` use the first monitor, unless
-you add `--monitor 2`.
+you add `--monitor 2`. All but `screen` fail when that monitor is off.
 
 `create`, `start`, `down`, and `delete` take several machines. Together with `up` and
 `check`, they wait while another niwa process uses the same machine.
