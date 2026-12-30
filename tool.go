@@ -211,12 +211,8 @@ func (t *tool) script(m machine, path string) (string, error) {
 // checks start from. The first time it runs the tool's prepare script and saves
 // the result. A changed script counts as a first time.
 func (t *tool) prepare(m machine) (tag string, err error) {
-	if done, err := m.built(); err != nil {
+	if err := m.ready(); err != nil {
 		return "", err
-	} else if !done {
-		if err := m.create(false); err != nil {
-			return "", err
-		}
 	}
 	if t.Prepare == "" {
 		return "base", nil
