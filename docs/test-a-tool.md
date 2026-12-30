@@ -75,6 +75,8 @@ commands in a check:
 - `niwa open "$1" page.html` shows one of your `files`, or a web address, in a browser.
 - `niwa type "$1" "some text"` types on the machine's keyboard.
 - `niwa key "$1" super+q` presses keys together.
+- `niwa clipboard "$1" "日本"` puts any text on the clipboard, to paste with
+  `niwa key "$1" ctrl+v`. Without a text, it prints what an app copied.
 - `niwa click "$1" 640 400` clicks at a pixel of the screenshot. Add `right`,
   `middle`, or `double` for another click.
 - `niwa move "$1" 640 400` moves the pointer there, `niwa scroll "$1" down 3` turns

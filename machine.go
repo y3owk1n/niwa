@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"embed"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -876,6 +877,33 @@ for i in $(seq 100); do pgrep -x -- "$name" > /dev/null || exit 0; [ "$i" -lt 50
 		return fmt.Errorf("%s still runs on %s", program, m)
 	}
 	return err
+}
+
+// clipboard prints the text on the clipboard.
+func (m machine) clipboard() error {
+	if m.windows() {
+		return m.powershell(`[Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
+$text = Get-Clipboard -Raw
+if ($null -eq $text) { [Console]::Error.WriteLine("the clipboard has no text"); exit 1 }
+[Console]::Out.Write($text)`, os.Stdout)
+	}
+	return m.withClipboard("exec wl-paste --no-newline", "exec xclip -o -selection clipboard", nil)
+}
+
+// setClipboard puts a text on the clipboard.
+func (m machine) setClipboard(text string) error {
+	if m.windows() {
+		return m.powershell(`Set-Clipboard -Value ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String("`+base64.StdEncoding.EncodeToString([]byte(text))+`")))`, io.Discard)
+	}
+	// Both stay to hand out the text, so they must not hold the output.
+	return m.withClipboard("exec wl-copy > /dev/null 2>&1", "exec xclip -i -selection clipboard > /dev/null 2>&1", strings.NewReader(text))
+}
+
+func (m machine) withClipboard(wayland, x11 string, in io.Reader) error {
+	return m.ssh(inSession([]string{"sh", "-c", `tool=xclip; [ -z "$WAYLAND_DISPLAY" ] || tool=wl-copy
+command -v $tool > /dev/null || { echo "this machine has no $tool, a desktop gets it with: niwa create --again $0" >&2; exit 1; }
+if [ $tool = wl-copy ]; then ` + wayland + `; fi
+` + x11, string(m)}), in, os.Stdout, os.Stderr)
 }
 
 func (m machine) shell() error {

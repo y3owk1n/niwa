@@ -22,7 +22,8 @@ covers what the commands read, write, and assume.
 | `niwa open` | Opens a web address or a file in Firefox, or in Edge on Windows. A path such as `pages/form.html` starts at the folder on the machine that has the `files` of `niwa.toml`. Fails when the machine has no such file. The output of the browser is not kept. With `--wait 10`, waits as `niwa app` does. |
 | `niwa log` | Prints what the last `niwa app` wrote so far. |
 | `niwa quit` | Takes the name of the program without its folder, such as `firefox`. On Windows, adds `.exe` when the name has no ending. Ends every process with that name, also those of other users. On Linux the program has ten seconds to exit, then niwa kills it. On Windows niwa kills it at once. Does nothing when the program does not run. |
-| `niwa type` | Types the characters of a US keyboard. |
+| `niwa type` | Types the characters of a US keyboard. For any other text, use `niwa clipboard`, and paste it with `niwa key MACHINE ctrl+v`. |
+| `niwa clipboard` | Without a text, prints the text on the clipboard. Fails when there is none. |
 | `niwa key` | Takes `escape`, `enter`, `space`, `tab`, `shift`, `ctrl`, `alt`, `super`, letters, digits, and the other [QEMU key names](https://www.qemu.org/docs/master/interop/qemu-qmp-ref.html). |
 | `niwa click` | Clicks with the left button, unless `right`, `middle`, or `double` follows the pixel. With `--text "Sign in"` instead of the pixel, clicks the middle of that text. Fails when the text is there several times, and prints a pixel for each. `--wait 10` waits for the text as `niwa find` does. |
 | `niwa drag` | Holds the left button, and moves in ten steps. |

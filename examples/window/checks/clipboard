@@ -1,0 +1,16 @@
+#!/bin/bash
+# The browser pastes a text from the clipboard, and what it copies comes back.
+set -euo pipefail
+m=$1
+niwa open "$m" clipboard.html
+read -r x y _ h < <(niwa find "$m" ff00ff --wait 20)
+niwa clipboard "$m" "naïve 日本"
+for _ in 1 2 3; do # a new page can miss the first events
+  niwa click "$m" $((x + 150)) $((y + h + 120))
+  niwa key "$m" ctrl+a; niwa key "$m" ctrl+v; niwa type "$m" " and more"
+  niwa key "$m" ctrl+a; niwa key "$m" ctrl+c; sleep 0.5
+  got=$(niwa clipboard "$m")
+  [ "$got" != "naïve 日本 and more" ] || exit 0
+  niwa clipboard "$m" "naïve 日本"
+done
+echo "copied: $got"; exit 1
