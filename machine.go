@@ -169,7 +169,18 @@ func (m machine) start() error {
 	if m.running() {
 		return nil
 	}
-	return m.limaQEMU(m.screenOptions(), "start", "--timeout", "5m", string(m))
+	return m.boot(m.screenOptions(), "5m", string(m))
+}
+
+// boot starts what Lima calls instance, which is the name or a config to create it from.
+// Lima chooses a free port for SSH, and another program can take it before QEMU does.
+// A second start gets a new port.
+func (m machine) boot(options, limit string, instance ...string) error {
+	err := m.limaQEMU(options, append([]string{"start", "--timeout", limit}, instance...)...)
+	if err != nil && strings.Contains(err.Error(), "Could not set up host forwarding rule") {
+		err = m.limaQEMU(options, "start", "--timeout", limit, string(m))
+	}
+	return err
 }
 
 // linuxScreen replaces Lima's own graphics card, which has no id and one output.
@@ -408,7 +419,7 @@ func (m machine) build(replace bool) error {
 		go m.watchInstaller()
 	}
 	stop := m.progress("starting")
-	err = m.limaQEMU(options, "start", "--timeout", limit, "--name", string(m), f.Name())
+	err = m.boot(options, limit, "--name", string(m), f.Name())
 	stop()
 	if err != nil {
 		return err
@@ -866,7 +877,7 @@ func (m machine) reset(tag string) error {
 		if !m.windows() {
 			go m.markBooted(started)
 		}
-		err = m.limaQEMU(m.screenOptions()+" -loadvm "+quote(tag), "start", "--timeout", "2m", string(m))
+		err = m.boot(m.screenOptions()+" -loadvm "+quote(tag), "2m", string(m))
 		close(started)
 	}
 	if err != nil {
