@@ -810,6 +810,20 @@ func (m machine) open(page string) error {
 		}
 		to = base.ResolveReference(to)
 	}
+	if to.Scheme == "file" { // a browser would open its own page about the missing file
+		file, look := to.Path, "test -e "+quote(to.Path)
+		if m.windows() {
+			file = strings.ReplaceAll(strings.TrimPrefix(to.Path, "/"), "/", `\`)
+			look = `if not exist "` + file + `" exit 1`
+		}
+		err := m.ssh(look, nil, io.Discard, io.Discard)
+		if exit := (*exec.ExitError)(nil); errors.As(err, &exit) {
+			return fmt.Errorf("%s has no file %s, copy the files of niwa.toml with: niwa push %s", m, file, m)
+		}
+		if err != nil {
+			return err
+		}
+	}
 	if m.windows() {
 		command, script, err := windowsApp([]string{edge, "--no-first-run", "--start-maximized", to.String()}, "nul")
 		if err != nil {
