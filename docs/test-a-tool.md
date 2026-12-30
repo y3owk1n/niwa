@@ -78,14 +78,17 @@ commands in a check:
 - `niwa move "$1" 640 400` moves the pointer there, `niwa scroll "$1" down 3` turns
   the wheel, and `niwa drag "$1" 640 400 900 400` drags.
 - `niwa shot "$1" build/hello.png` saves a screenshot.
+- `niwa click "$1" --text "Sign in"` clicks a text on the screen, so you need no pixel.
 - `niwa find "$1" ff00ff` prints where a colour is on the screen. Give a button an
-  unusual colour to find out where it is.
+  unusual colour to find out where it is. `niwa find "$1" --text "Sign in"` does the
+  same for a text.
 
 An app needs time to open, so these commands can wait up to a number of seconds:
 
 - `niwa app --wait 10 "$1" hello` until the app shows its window. `niwa open` can wait
   in the same way.
-- `niwa find "$1" ff00ff --wait 10` until the colour is there and stands still.
+- `niwa find "$1" ff00ff --wait 10` until the colour is there and stands still. It also
+  waits for a `--text`, and so does `niwa click`.
 - `niwa shot "$1" build/hello.png --wait 10` until the whole screen stands still. It
   does that before the app opens too, so wait for the app first.
 - `niwa run --wait 10 "$1" hello status` until the command succeeds.

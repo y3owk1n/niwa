@@ -7,7 +7,7 @@ builds a machine once and saves it while it runs. Before each check, niwa resets
 machine to that saved state. A reset takes about a second.
 
 Your checks are scripts in any language. They can type, click, take screenshots,
-find a colour on the screen, and plug in a second monitor. When one fails, niwa
+find a colour or a text on the screen, and plug in a second monitor. When one fails, niwa
 keeps a screenshot. A tool can also bring machines of its own.
 
 ![niwa check runs one check on Windows 11, GNOME, KDE Plasma, Hyprland, and Sway. On each desktop the pointer clicks, scrolls, and drags a box, and the check passes.](docs/demos/desktops.gif)
