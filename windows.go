@@ -248,6 +248,56 @@ func (m machine) openEdgeOnce() error {
 	return nil
 }
 
+// quietWindows turns off what Windows does by itself, and waits until it is quiet. A reset
+// sets the clock forward, and every job that was due since the save would start at once.
+// Some jobs belong to the SYSTEM account, so a job of that account turns them off.
+func (m machine) quietWindows() error {
+	var errs bytes.Buffer
+	if err := m.ssh(powershellCommand(windowsQuiet), nil, io.Discard, &errs); err != nil {
+		return fmt.Errorf("turn off the jobs of Windows: %w\n%s", err, tail(errs.Bytes(), 5))
+	}
+	return nil
+}
+
+const windowsQuiet = `$ProgressPreference = $WarningPreference = 'SilentlyContinue'
+$ErrorActionPreference = 'Stop'
+$off = 'Get-ScheduledTask | Where-Object TaskName -notlike niwa-* | Disable-ScheduledTask -ErrorAction SilentlyContinue'
+Register-ScheduledTask niwa-quiet -User SYSTEM -RunLevel Highest -Force -Action (New-ScheduledTaskAction -Execute powershell.exe -Argument "-NoProfile -Command $off") | Out-Null
+Start-ScheduledTask niwa-quiet
+do { Start-Sleep 1 } while ((Get-ScheduledTask niwa-quiet).State -ne 'Ready')
+Unregister-ScheduledTask niwa-quiet -Confirm:$false
+# Windows starts its update service again after a while. With the policy it does nothing then.
+$policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU'
+New-Item -Force $policy | Out-Null
+Set-ItemProperty $policy NoAutoUpdate 1
+foreach ($name in 'UsoSvc', 'wuauserv', 'edgeupdate', 'edgeupdatem') {
+  Set-Service $name -StartupType Disabled
+  Stop-Service $name -Force -ErrorAction SilentlyContinue
+}
+Get-Process MicrosoftEdgeUpdate, MoUsoCoreWorker -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Set-MpPreference -ScanScheduleDay Never -RemediationScheduleDay Never -SignatureScheduleDay Never -SignatureUpdateInterval 0 -SignatureUpdateCatchupInterval 0 -DisableCatchupQuickScan $true -DisableCatchupFullScan $true
+$quiet = 0
+foreach ($i in 1..60) {
+  Start-Sleep 2
+  $busy = (Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'").PercentProcessorTime
+  if ($busy -lt 10) { $quiet++ } else { $quiet = 0 }
+  if ($quiet -ge 3) { break }
+}
+# A reset loads all memory that is not zero. This empties the cache for files, and Windows
+# then writes zeros over the free memory.
+$system = Add-Type -PassThru -Name Memory -Namespace Niwa -MemberDefinition @'
+[DllImport("ntdll.dll")] public static extern int NtSetSystemInformation(int kind, ref int command, int size);
+[DllImport("ntdll.dll")] public static extern int RtlAdjustPrivilege(int privilege, bool on, bool thread, out bool was);
+'@
+$was = $false
+[void]$system::RtlAdjustPrivilege(13, $true, $false, [ref]$was) # SeProfileSingleProcessPrivilege
+foreach ($command in 3, 4) { # write what changed to the disk, then empty the cache
+  $result = $system::NtSetSystemInformation(80, [ref]$command, 4)
+  if ($result) { throw "Windows does not empty its cache: $result" }
+}
+Start-Sleep 15
+exit 0`
+
 // windowsClick clicks on the second monitor. The tablet cannot reach it, so this
 // is not a hardware event.
 func (m machine) windowsClick(x, y int) error {
