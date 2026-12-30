@@ -283,6 +283,9 @@ func up(m machine) error {
 	return nil
 }
 
+// idle is how long nobody used a machine that niwa check may turn off.
+const idle = time.Hour
+
 // A room holds the machines that run at the same time. All of them together get
 // half of this computer's memory, and there are never more than three.
 type room struct {
@@ -299,6 +302,39 @@ func newRoom() *room {
 	}
 	r.left.L = r
 	return r
+}
+
+// share leaves the memory of the other running machines to them. When the need, in GB,
+// then does not fit, it first turns off those that are idle, the longest one first.
+func (r *room) share(need int, own []string) error {
+	names, state, err := status()
+	if err != nil {
+		return err
+	}
+	names = slices.DeleteFunc(names, func(m machine) bool { return state[m] != "Running" || slices.Contains(own, string(m)) })
+	last := map[machine]time.Time{}
+	for _, m := range names {
+		last[m] = m.lastUse()
+		r.size -= m.memory()
+	}
+	slices.SortFunc(names, func(a, b machine) int { return last[a].Compare(last[b]) })
+	var stay []string
+	for _, m := range names {
+		if unlock, err := m.tryLock(); err == nil {
+			if need > r.size && time.Since(last[m]) > idle && m.discard() == nil {
+				fmt.Fprintf(os.Stderr, "%s: turned off to free its memory, nobody used it for an hour\n", m)
+				r.size += m.memory()
+				unlock()
+				continue
+			}
+			unlock()
+		}
+		stay = append(stay, string(m))
+	}
+	if len(own) > 1 && len(stay) > 0 && need > r.size {
+		fmt.Fprintf(os.Stderr, "fewer machines run at the same time, because these are on too: %s\n", strings.Join(stay, ", "))
+	}
+	return nil
 }
 
 func (r *room) fits(gb int) bool { return r.machines < 3 && r.taken+gb <= r.size }
@@ -389,6 +425,9 @@ func check(args []string, times int, again bool) error {
 	room, total := newRoom(), 0
 	for _, name := range machines {
 		total += machine(name).memory()
+	}
+	if err := room.share(total, machines); err != nil {
+		return err
 	}
 	crowded := len(machines) > 3 || total > room.size
 	for _, name := range machines {
