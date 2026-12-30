@@ -73,6 +73,7 @@ commands in a check:
 
 - `niwa app "$1" hello` starts the app and leaves it open.
 - `niwa open "$1" page.html` shows one of your `files`, or a web address, in a browser.
+- `niwa push "$1" other.html` copies one more file to the machine, to open it there.
 - `niwa type "$1" "some text"` types on the machine's keyboard.
 - `niwa key "$1" super+q` presses keys together.
 - `niwa clipboard "$1" "日本"` puts any text on the clipboard, to paste with
