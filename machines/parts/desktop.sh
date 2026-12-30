@@ -19,6 +19,7 @@ else
 fi | sort | cut -d' ' -f2-
 X
 chmod 755 /etc/niwa/monitors /etc/niwa/layout
-# No welcome page over the page that a check opens.
+# No welcome page over the page that a check opens, and no survey above it. Mozilla
+# sends its surveys as remote improvements.
 mkdir -p /etc/firefox/policies
-echo '{"policies": {"SkipTermsOfUse": true, "OverrideFirstRunPage": "", "OverridePostUpdatePage": "", "DontCheckDefaultBrowser": true, "DisableTelemetry": true}}' > /etc/firefox/policies/policies.json
+echo '{"policies": {"SkipTermsOfUse": true, "OverrideFirstRunPage": "", "OverridePostUpdatePage": "", "DontCheckDefaultBrowser": true, "DisableTelemetry": true, "DisableRemoteImprovements": true}}' > /etc/firefox/policies/policies.json
