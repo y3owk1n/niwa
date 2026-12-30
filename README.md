@@ -72,6 +72,8 @@ and the names of machines and checks.
 To build niwa yourself, run `oku sync && oku allow` in this repo, and then
 `go build -o bin/niwa .`. Without oku, install Go 1.27, Lima, and QEMU first.
 
+In GitHub Actions, use [`y3owk1n/niwa`](docs/linux.md#ci) as an action.
+
 ## Start a machine
 
 1. Build the plain Fedora machine and run a command on it.
