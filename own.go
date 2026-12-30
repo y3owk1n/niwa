@@ -30,8 +30,34 @@ func own(name string) machine {
 	return machine(name)
 }
 
-// exact is the machine with this name, for commands that build and delete.
-func exact(name string) machine { return machine(name) }
+// These lock the machine of a command. Building and deleting go by the exact name.
+func byName(m machine) (machine, func(), error) {
+	unlock, err := m.lock()
+	return m, unlock, err
+}
+
+// ofProject takes the project's copy, if there is one.
+func ofProject(m machine) (machine, func(), error) { return byName(own(string(m))) }
+
+// reserved also keeps other projects off the machine from now on. Outside a project it
+// cannot.
+func reserved(m machine) (machine, func(), error) {
+	t, err := loadTool()
+	if err != nil {
+		return byName(m)
+	}
+	keep := true
+	return t.take(m, &keep)
+}
+
+// running is reserved, but leaves the project's copy alone when it runs. Nobody asked for
+// a reset.
+func running(m machine) (machine, func(), error) {
+	if c := own(string(m)); c != m && c.running() {
+		return byName(c)
+	}
+	return reserved(m)
+}
 
 // place tells projects apart. Two checkouts of one project are two of them.
 func (t *tool) place() string {
@@ -80,8 +106,8 @@ func (m machine) called() string {
 	return string(m)
 }
 
-// holder is the project that checks on the machine now, or that ran niwa up on it. The
-// lock file has its folder.
+// holder is the project that checks on the machine now, or that keeps it from an
+// earlier command. The lock file has its folder.
 func (m machine) holder() string {
 	b, _ := os.ReadFile(m.lockFile())
 	return string(b)
@@ -89,15 +115,15 @@ func (m machine) holder() string {
 
 func (m machine) hold(dir string) { _ = os.WriteFile(m.lockFile(), []byte(dir), 0o644) }
 
-// claimed is true while another project works by hand on what niwa up gave it.
+// claimed is true while another project works by hand on the machine.
 func (t *tool) claimed(m machine) bool {
 	h := m.holder()
 	return h != "" && h != t.place() && m.running() && time.Since(m.lastUse()) < idle
 }
 
-// take locks the machine for this project, or a copy when another project uses it. With
-// keep, it stays the project's after the unlock.
-func (t *tool) take(m machine, keep bool) (_ machine, unlock func(), err error) {
+// take locks the machine for this project, or a copy when another project uses it. When
+// keep is true at the unlock, it stays the project's.
+func (t *tool) take(m machine, keep *bool) (_ machine, unlock func(), err error) {
 	c := t.ownCopy(m)
 	for !c.exists() {
 		free, err := m.tryLock()
@@ -140,11 +166,11 @@ func (t *tool) take(m machine, keep bool) (_ machine, unlock func(), err error) 
 	return c, t.holding(c, unlock, keep), nil
 }
 
-func (t *tool) holding(m machine, unlock func(), keep bool) func() {
-	was := m.holder()
+func (t *tool) holding(m machine, unlock func(), keep *bool) func() {
+	kept := m.holder() == t.place() && m.running()
 	m.hold(t.place())
 	return func() {
-		if !keep && was != t.place() {
+		if !*keep && !kept {
 			m.hold("")
 		}
 		unlock()

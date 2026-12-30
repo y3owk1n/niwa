@@ -265,9 +265,6 @@ func (t *tool) fresh(m machine, tag string) error {
 }
 
 func up(m machine) error {
-	if err := m.known(); err != nil {
-		return err
-	}
 	t, err := loadTool()
 	if err != nil {
 		return err
@@ -275,11 +272,6 @@ func up(m machine) error {
 	if err := t.build(); err != nil {
 		return err
 	}
-	m, unlock, err := t.take(m, true)
-	if err != nil {
-		return err
-	}
-	defer unlock()
 	tag, err := t.prepare(m)
 	if err != nil {
 		return err
@@ -443,7 +435,8 @@ func check(args []string, times int, again bool) error {
 	for _, name := range machines {
 		wg.Go(func() {
 			defer room.enter(machine(name).memory())()
-			m, unlock, broken := t.take(machine(name), false)
+			keep := false // somebody may want to look at what the last check left
+			m, unlock, broken := t.take(machine(name), &keep)
 			tag := ""
 			if broken == nil {
 				defer unlock()
@@ -490,6 +483,7 @@ func check(args []string, times int, again bool) error {
 					}
 				}
 				_ = os.RemoveAll(steps)
+				keep = err != nil
 				mu.Lock()
 				verdict := "PASS"
 				if skip {
