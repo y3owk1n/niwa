@@ -63,4 +63,6 @@ machines = ["fedora", "windows"]
   `drag`, and the other clicks do not work on the second monitor.
 - **Windows does nothing by itself.** Windows Update, the scheduled tasks of Windows,
   and the scans that Defender plans are off, because they would start again after every
-  reset. Defender still looks at each file that opens. A task that your tool adds runs.
+  reset. OneDrive and the tips of Windows are off too, because they open over your
+  tool. Defender still looks at each file that opens. A task that your tool adds runs,
+  and so do its notifications.
