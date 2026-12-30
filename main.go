@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -149,6 +150,12 @@ func commands() *cobra.Command {
 		}),
 		&cobra.Command{Use: "list", Short: "List what is built, and what is running", Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error { return listMachines() }},
 		down,
+		onMachine("copy MACHINE NEW", "Make a second machine from one, to use both at the same time", func(m machine, args []string) error {
+			if err := m.known(); err != nil {
+				return err
+			}
+			return m.copy(machine(args[0]))
+		}),
 		locked("delete MACHINE...", "Delete machines", machine.delete),
 		&cobra.Command{Use: "clean", Short: "Free disk space, and keep every machine", Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error { return clean() }},
 	)
@@ -362,6 +369,10 @@ func completeMachines() ([]string, cobra.ShellCompDirective) {
 	names := make([]string, 0, len(files))
 	for _, f := range files {
 		names = append(names, recipeName(f))
+	}
+	copies, _ := filepath.Glob(filepath.Join(home(), "lima", "*", "niwa-copy-of"))
+	for _, f := range copies {
+		names = append(names, filepath.Base(filepath.Dir(f)))
 	}
 	return names, cobra.ShellCompDirectiveNoFileComp
 }

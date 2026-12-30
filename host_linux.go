@@ -18,6 +18,10 @@ func hostMemory() (uint64, error) {
 	return uint64(i.Totalram) * uint64(i.Unit), err
 }
 
+// shareSpace has cp make a file that takes space only for what changes later, on a
+// file system that can.
+const shareSpace = "--reflink=auto"
+
 // hostReady says what keeps this computer from running a machine. Without KVM, Lima
 // would run it many times slower.
 func hostReady() error {

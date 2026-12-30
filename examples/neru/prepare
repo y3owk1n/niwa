@@ -3,7 +3,7 @@
 # asks whether Neru may control the pointer.
 set -euo pipefail
 m=$1; . "$(dirname "$0")/lib.sh"
-if [ "$m" = windows ]; then
+if [ "$kind" = windows ]; then
   # Without a config file, Neru asks whether to create one. The first start of
   # Edge is slow, so that happens here too.
   niwa run "$m" neru config init >/dev/null
@@ -11,7 +11,7 @@ if [ "$m" = windows ]; then
   niwa quit "$m" msedge; niwa quit "$m" neru
   exit
 fi
-if [ "$m" = gnome ]; then
+if [ "$kind" = gnome ]; then
   # GNOME loads the extension at login only, so install it and log in again.
   id=neru@y3owk1n.github.io
   start_neru; sleep 1
@@ -22,7 +22,7 @@ if [ "$m" = gnome ]; then
 fi
 start_neru
 approved() { niwa run "$m" sh -c 'ls ~/.local/state/neru/remote-desktop.*' >/dev/null 2>&1; }
-if [ "$m" = gnome ] || [ "$m" = kde ] || [ "$m" = cosmic ]; then
+if [ "$kind" = gnome ] || [ "$kind" = kde ] || [ "$kind" = cosmic ]; then
   sleep 3
   for _ in 1 2 3 4 5; do # the first click after a login can be lost
     case $m in
