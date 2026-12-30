@@ -110,8 +110,8 @@ To test on Windows as well, read [Test on Windows](windows.md).
 
 ## Test at another scale
 
-Linux desktops start at 100% scale. To test at 160%, set the
-scale before you open your app.
+Desktops start at 100% scale. To test at 160%, set the scale before you open your app.
+Windows does not offer 160%, so take 150% or 175% there.
 
 ```sh
 niwa screen "$1" 1.6
