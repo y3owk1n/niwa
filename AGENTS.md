@@ -107,8 +107,8 @@ breaks a key of `niwa.toml`, a command, or an input of `action.yml`. Never delet
   `niwa-session`. Every app that inherits it opens on the first monitor.
 - **niri runs inside `cage`.** On a screen of its own it refuses to draw without a
   GPU. Inside `cage` it has one monitor.
-- **Hyprland returns to its config when a monitor comes or goes.** So its
-  `/etc/niwa/screen` writes the config.
+- **Hyprland and Wayfire return to their config when a monitor comes or goes.** So
+  their `/etc/niwa/screen` writes the config.
 - **Windows has one card for each monitor.** Its main monitor is the card in the
   highest PCI slot.
 - **Turn off the USB interrupts only for the Windows install.** With them on, the

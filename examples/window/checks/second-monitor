@@ -3,7 +3,10 @@
 set -euo pipefail
 m=$1; . "$(dirname "$0")/../lib.sh"
 [ "${NIWA_RECIPE:-$m}" != niri ] || { echo "niri has one monitor here"; exit 77; }
+was=$(niwa monitors "$m")
 niwa monitors "$m" 2; sleep 1
+now=$(niwa monitors "$m" | head -1)
+[ "$now" = "$was" ] || { echo "the first monitor changed from $was to $now"; exit 1; }
 niwa click "$m" 700 500 --monitor 2 # most desktops open a window on the monitor in use
 niwa key "$m" escape # labwc opens a menu there
 niwa open "$m" page.html
