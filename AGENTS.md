@@ -95,6 +95,8 @@ breaks an input of `action.yml` needs `v2.0.0`.
 - **Turn off the USB interrupts only for the Windows install.** With them on, the
   installer took an hour. With them off, QEMU 11.2 crashes when it loads a saved
   state.
+- **Pause a machine before a save.** QEMU 11.2 forgets a graphics command that it gets
+  just before a save. The desktop then freezes after each load, when it wants to draw.
 - **Restart QEMU after a save.** After a save, QEMU 11.2 on a Mac leaves the
   firmware's flash chip writable. A machine then hangs when it changes a firmware
   setting, as `bcdedit` does on Windows.

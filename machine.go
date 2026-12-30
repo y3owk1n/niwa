@@ -195,6 +195,16 @@ func (m machine) discard() error {
 	return m.lima("stop", "--force", string(m))
 }
 
+// tell gives QEMU one command.
+func (m machine) tell(command string) error {
+	q, err := m.qmp()
+	if err != nil {
+		return err
+	}
+	defer q.conn.Close()
+	return q.do(command, nil)
+}
+
 type recipe struct {
 	image   string
 	parts   []string
@@ -746,8 +756,14 @@ func (m machine) delete() error { return m.lima("delete", "--force", string(m)) 
 // leaves the firmware's flash chip writable after a save, and the machine then
 // hangs when it changes a firmware setting.
 func (m machine) save(tag string) error {
-	if err := m.lima("snapshot", "create", string(m), "--tag", tag); err != nil {
+	// QEMU forgets a graphics command that it gets just before a save, and the desktop
+	// then waits for it forever. While the machine stands still, QEMU finishes them.
+	if err := m.tell("stop"); err != nil {
 		return err
+	}
+	time.Sleep(100 * time.Millisecond)
+	if err := m.lima("snapshot", "create", string(m), "--tag", tag); err != nil {
+		return errors.Join(err, m.tell("cont"))
 	}
 	if err := m.discard(); err != nil {
 		return err
