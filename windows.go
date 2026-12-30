@@ -167,6 +167,7 @@ if (!log) {
   try { files.DeleteFile(log) } catch (e) {}
   if (files.FileExists(log)) log = "C:\\Users\\lab\\app-" + new Date().getTime() + ".log"; // another program has it open
   var name = files.CreateTextFile("C:\\niwa\\app-log", true); name.Write(log); name.Close();
+  var id = files.CreateTextFile("C:\\niwa\\app-id", true); id.WriteLine(new Date().getTime()); id.Close();
 }
 var wmi = GetObject("winmgmts:root\\cimv2"), hidden = wmi.Get("Win32_ProcessStartup").SpawnInstance_();
 hidden.ShowWindow = 0;

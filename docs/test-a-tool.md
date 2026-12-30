@@ -234,6 +234,7 @@ closer:
 	```sh
 	niwa shot gnome                    # a desktop machine's screen
 	niwa log gnome                     # the output of the last niwa app
+	niwa log -f gnome                  # the same, live, also during the next checks
 	niwa sh fedora                     # a shell
 	```
 
