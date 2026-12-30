@@ -86,8 +86,9 @@ jobs:
 | `artifact` | The name of the artifact with the screenshots of failed checks. The default is `niwa-failed`. Give each use in one run its own. |
 
 The action needs a Linux runner with KVM. `ubuntu-latest` has it, and runs all machines
-but Windows. It keeps the built machines in the cache of the repo, about 1 GB for each,
-and builds them again each month.
+but Windows. It keeps the built machines in the cache of the repo, and builds them again
+each month. Fedora takes about 1 GB there, and Sway 2.5 GB. A repo has 10 GB, so with many
+desktops set `cache` to `false`.
 
 The version of niwa is that of the action. Name a commit instead of `main` to keep one
 version.
