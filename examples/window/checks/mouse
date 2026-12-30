@@ -18,6 +18,9 @@ niwa scroll "$m" down 2; sees ffff00 "scroll down"
 niwa scroll "$m" up; sees ff8000 "scroll up"
 read -r left top _ < <(niwa find "$m" ff8000)
 niwa drag "$m" $x $y $((x + 300)) $((y + 200))
-read -r x y _ < <(niwa find "$m" ff8000 --wait 5)
-[ $((x - left)) -ge 295 ] && [ $((x - left)) -le 305 ] && [ $((y - top)) -ge 195 ] && [ $((y - top)) -le 205 ] ||
-  { echo "dragged by $((x - left)),$((y - top)), want 300,200"; exit 1; }
+for _ in $(seq 20); do # the box can still move
+  read -r x y _ < <(niwa find "$m" ff8000 --wait 5)
+  [ $((x - left)) -ge 295 ] && [ $((x - left)) -le 305 ] && [ $((y - top)) -ge 195 ] && [ $((y - top)) -le 205 ] && exit
+  sleep 0.2
+done
+echo "dragged by $((x - left)),$((y - top)), want 300,200"; exit 1
