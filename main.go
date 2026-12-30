@@ -195,6 +195,18 @@ func commands() *cobra.Command {
 	})), "the browser shows something on the screen")
 	openPage.Flags().Lookup("monitor").Usage = "open it on this monitor, 1 or 2, and wait for it there"
 	openPage.Flags().Lookup("monitor").DefValue = "0"
+	var follow bool
+	log := onMachine("log MACHINE", "Print what the last niwa app wrote", func(m machine, _ []string) error {
+		if follow {
+			return m.follow()
+		}
+		if err := m.on(); err != nil {
+			return err
+		}
+		_, err := os.Stdout.Write(m.appLog())
+		return err
+	})
+	log.Flags().BoolVarP(&follow, "follow", "f", false, "print what comes, also from the next app, until Ctrl+C")
 
 	group("Machines",
 		&cobra.Command{Use: "machines", Short: "List the machines that niwa can build", Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error { return listRecipes() }},
@@ -252,13 +264,7 @@ func commands() *cobra.Command {
 			return err
 		})), "the program shows something on the screen"),
 		openPage,
-		onMachine("log MACHINE", "Print what the last niwa app wrote", func(m machine, _ []string) error {
-			if err := m.on(); err != nil {
-				return err
-			}
-			_, err := os.Stdout.Write(m.appLog())
-			return err
-		}),
+		log,
 		onMachine("quit MACHINE PROGRAM", "End a program, and wait until it is gone", func(m machine, args []string) error { return m.quit(args[0]) }),
 		onMachine("sh MACHINE", "Open a shell in the desktop session", func(m machine, _ []string) error { return m.shell() }),
 		verbatim(onMachine("type MACHINE TEXT...", "Type on the machine's keyboard", func(m machine, args []string) error {

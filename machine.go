@@ -1058,7 +1058,7 @@ func (m machine) app(args []string) error {
 		}
 		return m.ssh(command, strings.NewReader(script), os.Stdout, os.Stderr, m.inWindowsSession()...)
 	}
-	return m.ssh(inSession([]string{"sh", "-c", `setsid "$@" > /tmp/app.log 2>&1 < /dev/null &`, "sh"}, args...), nil, os.Stdout, os.Stderr)
+	return m.ssh(inSession([]string{"sh", "-c", `rm -f /tmp/app.log; setsid "$@" > /tmp/app.log 2>&1 < /dev/null &`, "sh"}, args...), nil, os.Stdout, os.Stderr)
 }
 
 // open shows a page in a browser. A page without a scheme is a file, and its path
@@ -1114,13 +1114,59 @@ MOZ_ENABLE_WAYLAND=1 GNOME_ACCESSIBILITY=1 setsid firefox "$0" > /dev/null 2>&1 
 
 // appLog is the output of the last app, or nothing.
 func (m machine) appLog() []byte {
-	script := "cat /tmp/app.log"
+	_, _, log, _ := m.logSince("", 0)
+	return log
+}
+
+// logSince returns what the last app wrote after its first n bytes. When that is not the
+// app with this id, or a reset made its log shorter, from is 0 and it returns the whole log.
+func (m machine) logSince(id string, n int, opts ...string) (now string, from int, more []byte, err error) {
+	script := fmt.Sprintf(`f=/tmp/app.log; now=$(stat -c '%%i %%W' $f) || exit 0
+n=%d; [ "$now" = %s ] && [ $(stat -c %%s $f) -ge $n ] || n=0
+echo "$now"; echo $n; tail -c +$((n + 1)) $f`, n, quote(id))
 	if m.windows() {
-		script = `for /f "delims=" %f in (C:\niwa\app-log) do @type "%f"`
+		script = `(type C:\niwa\app-id || echo() & echo 0& for /f "delims=" %f in (C:\niwa\app-log) do @type "%f"`
 	}
 	var out bytes.Buffer
-	_ = m.ssh(script, nil, &out, io.Discard)
-	return out.Bytes()
+	if err := m.ssh(script, nil, &out, io.Discard, opts...); err != nil && !m.windows() {
+		return "", 0, nil, err
+	}
+	first, rest, _ := bytes.Cut(out.Bytes(), []byte("\n"))
+	second, more, _ := bytes.Cut(rest, []byte("\n"))
+	now = string(bytes.TrimSpace(first))
+	from, _ = strconv.Atoi(string(second))
+	if m.windows() && now == id && len(more) >= n { // cmd can only print the whole log
+		return now, n, more[n:], nil
+	}
+	return now, from, more, nil
+}
+
+// follow prints what the last app writes, and goes on with the next app, until Ctrl+C.
+// It asks again and again, because a reset ends every connection.
+func (m machine) follow() error {
+	if err := m.on(); err != nil {
+		return err
+	}
+	// It has its own connection. When two commands share one, Windows can lose the end of
+	// the input of the other, and a copy of files then hangs.
+	own := []string{
+		"-o", `ControlPath="` + filepath.Join(m.dir(), "log.sock") + `"`, "-o", "ControlPersist=5",
+		"-o", "ServerAliveInterval=2", "-o", "ServerAliveCountMax=2",
+	}
+	id, n := "", 0
+	for ; ; time.Sleep(300 * time.Millisecond) {
+		now, from, more, err := m.logSince(id, n, own...)
+		if err != nil || now == "" { // it resets, or no app started yet
+			continue
+		}
+		if id != "" && (now != id || from < n) {
+			fmt.Fprintf(os.Stderr, "%s: a new app\n", m)
+		}
+		id, n = now, from+len(more)
+		if _, err := os.Stdout.Write(more); err != nil {
+			return err
+		}
+	}
 }
 
 // quit ends every process of a program, and returns when they are gone. A state that is
