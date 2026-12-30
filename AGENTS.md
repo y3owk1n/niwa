@@ -28,8 +28,8 @@ updates `docs/reference.md`, when it names that command, in the same commit.
 ## Try a change
 
 `oku sync && oku allow` installs the tools. `oku.toml` lists them for
-work on this repo, and `niwa-main.toml` lists them for users. Change both
-together.
+work on this repo, and `oku.pkg.toml` and `niwa-main.toml` list them for users.
+Change all of them together.
 
 `machines/` is compiled into the binary, so build after you edit it.
 
@@ -51,11 +51,17 @@ desktops, monitors, or saved states, also run `niwa check` in `examples/window`
 and `examples/neru` on the machines that it touches. The first
 check on a stopped machine includes its boot, so measure speed on a running one.
 
-## Release the action
+## Release
 
-Other repos use the action as `y3owk1n/niwa@v1`. To give them the newest commit of
-`main`, push a tag such as `v1.1.0` on it. A workflow then moves `v1` there. A change that
-breaks an input of `action.yml` needs `v2.0.0`.
+release-please keeps a pull request open with the next version and `CHANGELOG.md`. It
+reads the titles of the merged pull requests: `feat` and a breaking change, such as
+`feat!`, give a new minor version, and `fix` gives a new patch version. After a merge of
+that pull request, `.github/workflows/release-please.yml` tags the release and adds the
+programs that `oku.pkg.toml` installs.
+
+Do not push a version tag or edit `CHANGELOG.md` by hand. Mark a change as breaking when it
+breaks a key of `niwa.toml`, a command, or an input of `action.yml`. Never delete a
+`qemu-` release, because every niwa on Linux downloads it.
 
 ## What the code does not show
 

@@ -32,7 +32,8 @@ Your own machines live in `~/.niwa`. To keep a test away from them, set
 ## Open a pull request
 
 - Give the pull request a [conventional commit](https://www.conventionalcommits.org)
-  title, such as `fix: wait for the desktop`. The title becomes the commit.
+  title, such as `fix: wait for the desktop`. The title becomes the commit, and a line of
+  the changelog.
 - Change one thing in each pull request.
 - Update the page in `docs/` that describes what you changed.
 - Say which machines you tested on.

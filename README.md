@@ -6,6 +6,9 @@ is a [Lima](https://lima-vm.io) virtual machine, which niwa calls a machine. niw
 builds a machine once and saves it while it runs. Before each check, niwa resets the
 machine to that saved state. A reset takes about a second.
 
+niwa is alpha software. Until version 1.0, a new minor version such as 0.2.0 can change
+how things work, and the [changelog](https://github.com/y3owk1n/niwa/releases) says what.
+
 Your checks are scripts in any language. They can type, click, take screenshots,
 find a colour or a text on the screen, and plug in a second monitor. When one fails, niwa
 keeps a screenshot. A tool can also bring machines of its own.
@@ -62,12 +65,13 @@ in any language.
 ## Install
 
 ```sh
-oku add github:y3owk1n/niwa#niwa-main
+oku add github:y3owk1n/niwa
 ```
 
-[oku](https://github.com/y3owk1n/oku) builds the newest commit and installs Lima
-and QEMU for niwa only. They do not appear on your `PATH`. Tab completes the commands
-and the names of machines and checks.
+[oku](https://github.com/y3owk1n/oku) installs the newest release, and Lima and QEMU for
+niwa only. They do not appear on your `PATH`. Tab completes the commands and the names of
+machines and checks. For the newest commit instead of a release, add
+`github:y3owk1n/niwa#niwa-main`.
 
 To build niwa yourself, run `oku sync && oku allow` in this repo, and then
 `go build -o bin/niwa .`. Without oku, install Go 1.27, Lima, and QEMU first.

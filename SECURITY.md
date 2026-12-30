@@ -6,7 +6,7 @@ Report a vulnerability privately through
 [GitHub Security Advisories](https://github.com/y3owk1n/niwa/security/advisories/new).
 Do not open a public issue for it.
 
-Only the newest commit of `main` gets security fixes.
+Only the newest release and the newest commit of `main` get security fixes.
 
 ## What niwa protects, and what it does not
 

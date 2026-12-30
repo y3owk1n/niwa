@@ -1,0 +1,39 @@
+# The manifest `oku add github:y3owk1n/niwa` reads, which installs the newest release.
+# niwa-main.toml builds the newest commit instead. A change to [runtime] belongs in both.
+[package]
+name = "niwa"
+description = "Tests a tool on disposable Linux and Windows desktops"
+homepage = "https://github.com/y3owk1n/niwa"
+license = "MIT"
+signer_workflow = "y3owk1n/niwa/.github/workflows/release-please.yml"
+attestations = true
+
+[version]
+from = "github-releases"
+repo = "y3owk1n/niwa"
+strip_prefix = "v"
+
+# niwa runs limactl, and Lima runs qemu. With run, oku puts both on niwa's PATH.
+[runtime]
+deps = [{ ref = "./.oku/lima.toml", version = "~2.3" }, "./.oku/qemu.toml"]
+
+[[artifact]]
+match = { os = "darwin", arch = "arm64" }
+url = "https://github.com/y3owk1n/niwa/releases/download/{{tag}}/niwa-darwin-arm64.tar.gz"
+sha256_url = "https://github.com/y3owk1n/niwa/releases/download/{{tag}}/SHA256SUMS"
+bin = [{ name = "niwa", run = "{{pkg}}/niwa" }]
+completions = { generate = "niwa completion {{shell}}" }
+
+[[artifact]]
+match = { os = "linux", arch = "amd64" }
+url = "https://github.com/y3owk1n/niwa/releases/download/{{tag}}/niwa-linux-amd64.tar.gz"
+sha256_url = "https://github.com/y3owk1n/niwa/releases/download/{{tag}}/SHA256SUMS"
+bin = [{ name = "niwa", run = "{{pkg}}/niwa" }]
+completions = { generate = "niwa completion {{shell}}" }
+
+[[artifact]]
+match = { os = "linux", arch = "arm64" }
+url = "https://github.com/y3owk1n/niwa/releases/download/{{tag}}/niwa-linux-arm64.tar.gz"
+sha256_url = "https://github.com/y3owk1n/niwa/releases/download/{{tag}}/SHA256SUMS"
+bin = [{ name = "niwa", run = "{{pkg}}/niwa" }]
+completions = { generate = "niwa completion {{shell}}" }

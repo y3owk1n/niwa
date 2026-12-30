@@ -67,16 +67,20 @@ TigerVNC. With WSL2, run the app on Windows.
 niwa is a GitHub action too. It installs niwa, builds the machines, and runs `niwa check`
 in the folder of `niwa.toml`.
 
+<!-- x-release-please-start-version -->
+
 ```yaml
 jobs:
   niwa:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: y3owk1n/niwa@v1
+      - uses: y3owk1n/niwa@v0.1.0
         with:
           args: sway # what niwa check gets
 ```
+
+<!-- x-release-please-end -->
 
 | Input | Meaning |
 | --- | --- |
@@ -98,5 +102,6 @@ request. When your workflow also runs on `main`, let only that save:
           save-cache: ${{ github.ref == 'refs/heads/main' }}
 ```
 
-The version of niwa is that of the action. `v1` gets new features and fixes, and keeps the
-inputs above. To stay on one version, name its full tag, such as `v1.0.0`.
+The version of niwa is that of the action. Name a full version, as above. Dependabot can
+[update it](https://docs.github.com/en/code-security/dependabot/working-with-dependabot/keeping-your-actions-up-to-date-with-dependabot)
+for you.
