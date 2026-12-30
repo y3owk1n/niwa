@@ -96,11 +96,20 @@ func readPPM(b []byte) (p picture, err error) {
 	if _, err := fmt.Fscanf(bytes.NewReader(b), "P6\n%d %d", &p.w, &p.h); err != nil {
 		return p, fmt.Errorf("read the screenshot from QEMU: %w", err)
 	}
-	header := p.header()
-	if !bytes.HasPrefix(b, []byte(header)) || len(b) != len(header)+p.w*p.h*3 {
+	rows, ok := bytes.CutPrefix(b, []byte(p.header()))
+	row := p.w * 3
+	padded := (row + 3) / 4 * 4 // QEMU can fill each row up to a multiple of 4 bytes
+	switch {
+	case ok && len(rows) == row*p.h:
+		p.rgb = rows
+	case ok && len(rows) == padded*p.h:
+		p.rgb = make([]byte, 0, row*p.h)
+		for r := range slices.Chunk(rows, padded) {
+			p.rgb = append(p.rgb, r[:row]...)
+		}
+	default:
 		return p, errors.New("QEMU wrote a screenshot that niwa cannot read")
 	}
-	p.rgb = b[len(header):]
 	return p, nil
 }
 
