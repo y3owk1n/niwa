@@ -2,6 +2,7 @@
 # Show hints, type a label, and the page's button is clicked.
 set -euo pipefail
 m=$1; . "$(dirname "$0")/../lib.sh"
+skip_on "$no_place" scroll
 start_neru; open_form
 label=$(settled_hints --role button | jq -r '.[] | select(.title == "four") | .label')
 [ -n "$label" ] || { echo "the button has no hint"; exit 1; }
