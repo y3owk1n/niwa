@@ -1,0 +1,24 @@
+name: tag
+
+# Other repos use the action as y3owk1n/niwa@v1. After you push a tag such as v1.2.0,
+# this moves v1 to the same commit.
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  major:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          refs=repos/$GITHUB_REPOSITORY/git/refs major=${GITHUB_REF_NAME%%.*}
+          if gh api "$refs/tags/$major" > /dev/null 2>&1; then
+            gh api -X PATCH "$refs/tags/$major" -f sha="$GITHUB_SHA" -F force=true
+          else
+            gh api "$refs" -f ref="refs/tags/$major" -f sha="$GITHUB_SHA"
+          fi

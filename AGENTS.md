@@ -51,6 +51,12 @@ desktops, monitors, or saved states, also run `niwa check` in `examples/window`
 and `examples/neru` on the machines that it touches. The first
 check on a stopped machine includes its boot, so measure speed on a running one.
 
+## Release the action
+
+Other repos use the action as `y3owk1n/niwa@v1`. To give them the newest commit of
+`main`, push a tag such as `v1.1.0` on it. A workflow then moves `v1` there. A change that
+breaks an input of `action.yml` needs `v2.0.0`.
+
 ## What the code does not show
 
 - **Run machine scripts over SSH, not as Lima provision scripts.** Lima reports a

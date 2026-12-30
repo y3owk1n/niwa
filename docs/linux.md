@@ -73,7 +73,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: y3owk1n/niwa@main
+      - uses: y3owk1n/niwa@v1
         with:
           args: sway # what niwa check gets
 ```
@@ -90,5 +90,5 @@ but Windows. It keeps the built machines in the cache of the repo, and builds th
 each month. Fedora takes about 1 GB there, and Sway 2.5 GB. A repo has 10 GB, so with many
 desktops set `cache` to the machine that builds your tool, or to `false`.
 
-The version of niwa is that of the action. Name a commit instead of `main` to keep one
-version.
+The version of niwa is that of the action. `v1` gets new features and fixes, and keeps the
+inputs above. To stay on one version, name its full tag, such as `v1.0.0`.
