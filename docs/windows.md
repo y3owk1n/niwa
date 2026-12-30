@@ -64,5 +64,7 @@ machines = ["fedora", "windows"]
 - **Windows does nothing by itself.** Windows Update, the scheduled tasks of Windows,
   and the scans that Defender plans are off, because they would start again after every
   reset. OneDrive and the tips of Windows are off too, because they open over your
-  tool. Defender still looks at each file that opens. A task that your tool adds runs,
-  and so do its notifications.
+  tool. A task that your tool adds runs, and so do its notifications.
+- **Defender asks no server.** It still scans each file that opens, but with what it
+  knows itself. It would hold your program for up to 18 seconds in each check, and could
+  send it to Microsoft.
