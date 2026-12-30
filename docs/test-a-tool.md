@@ -73,9 +73,13 @@ commands in a check:
 - `niwa find "$1" ff00ff` prints where a colour is on the screen. Give a button an
   unusual colour to find out where it is.
 
-An app needs time to open. `niwa find "$1" ff00ff --wait 10` waits until the colour is
-there and stands still, `niwa shot "$1" build/hello.png --wait 10` until the whole
-screen does, and `niwa run --wait 10 "$1" hello status` until the command succeeds.
+An app needs time to open, so these commands can wait up to a number of seconds:
+
+- `niwa app --wait 10 "$1" hello` until the app shows its window.
+- `niwa find "$1" ff00ff --wait 10` until the colour is there and stands still.
+- `niwa shot "$1" build/hello.png --wait 10` until the whole screen stands still. It
+  does that before the app opens too, so wait for the app first.
+- `niwa run --wait 10 "$1" hello status` until the command succeeds.
 
 [`examples/window`](../examples/window) clicks a button in a browser this way.
 
