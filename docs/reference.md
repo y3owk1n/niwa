@@ -15,7 +15,7 @@ covers what the commands read, write, and assume.
 | `niwa reset` | Goes back to the state from the end of `niwa create`, without your tool. `niwa up` resets and copies the tool in. Starts a machine that is off, as `niwa start` does. |
 | `niwa init` | Writes `niwa.toml` and `checks/works` in the current folder. When one of them exists, writes nothing and fails. |
 | `niwa up` | Builds a missing machine, as `niwa check` does. |
-| `niwa push` | Copies `files` again. It does not run `build`. |
+| `niwa push` | Copies `files` again. It does not run `build`. With names of files or folders, copies only those, to the same folder on the machine. |
 | `niwa down` | Turns the machine off at once. Only saved states remain. `--all` turns off every machine that no other niwa uses. |
 | `niwa clean` | Deletes the packages and images that were downloaded for a build, all but the start of the installer that a finished Windows machine keeps, and `~/.niwa/failed`. Machines and their saved states stay. Prints how much more space is free. That can be less than the size of the files, because a copy on a Mac can share its space with the original. The next build downloads again. Your own Lima machines share the images. |
 | `niwa run` | Exits with the exit code of the command. That is 255 when the connection breaks, and niwa then says so. `--wait 10`, before the name of the machine, repeats the command for 10 seconds until it succeeds. The command then gets no input, and niwa prints only its last output. |

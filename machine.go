@@ -963,7 +963,7 @@ func (m machine) open(page string, monitor int) error {
 		}
 		err := m.ssh(look, nil, io.Discard, io.Discard)
 		if exit := (*exec.ExitError)(nil); errors.As(err, &exit) {
-			return fmt.Errorf("%s has no file %s, copy the files of niwa.toml with: niwa push %s", m, file, m)
+			return fmt.Errorf("%s has no file %s, copy it with: niwa push %s FILE", m, file, m)
 		}
 		if err != nil {
 			return err

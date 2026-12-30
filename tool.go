@@ -142,11 +142,23 @@ func (t *tool) push(m machine) error {
 	if len(t.Files) == 0 {
 		return nil
 	}
-	var pack, names []string
+	paths := make([]string, 0, len(t.Files))
 	for _, f := range t.Files {
 		path := os.ExpandEnv(f)
 		if !filepath.IsAbs(path) {
 			path = filepath.Join(t.dir, path)
+		}
+		paths = append(paths, path)
+	}
+	return t.copyIn(m, paths)
+}
+
+// copyIn puts files and folders in the folder of the tool on the machine.
+func (t *tool) copyIn(m machine, paths []string) error {
+	var pack, names []string
+	for _, path := range paths {
+		if _, err := os.Stat(path); err != nil {
+			return fmt.Errorf("copy to %s: %w", m, err)
 		}
 		pack = append(pack, "-C", filepath.Dir(path), filepath.Base(path))
 		names = append(names, filepath.Base(path))
@@ -167,7 +179,7 @@ func (t *tool) push(m machine) error {
 		script += `) 2>nul & tar -xf - -C "` + dir + `"`
 	}
 	if err := m.unpack(pack, script); err != nil {
-		return fmt.Errorf("copy %s to %s: %w", strings.Join(t.Files, ", "), m, err)
+		return fmt.Errorf("copy %s to %s: %w", strings.Join(names, ", "), m, err)
 	}
 	return nil
 }

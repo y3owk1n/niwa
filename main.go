@@ -177,12 +177,20 @@ func commands() *cobra.Command {
 		&cobra.Command{Use: "init", Short: "Write a niwa.toml and a first check in this folder", Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error { return initTool() }},
 		checks,
 		locked("up MACHINE", "Build the tool, reset the machine, and copy the tool in", up),
-		onMachine("push MACHINE", "Copy the tool in again", func(m machine, _ []string) error {
+		onMachine("push MACHINE [FILE...]", "Copy the tool in again, or other files", func(m machine, files []string) error {
 			t, err := loadTool()
 			if err != nil {
 				return err
 			}
-			return t.push(m)
+			if len(files) == 0 {
+				return t.push(m)
+			}
+			for i := range files {
+				if files[i], err = filepath.Abs(files[i]); err != nil {
+					return err
+				}
+			}
+			return t.copyIn(m, files)
 		}),
 	)
 	group("The desktop",
@@ -318,7 +326,7 @@ func onMachine(use, short string, do func(machine, []string) error) *cobra.Comma
 		if !strings.HasPrefix(w, "[") {
 			least++
 		}
-		if strings.HasSuffix(w, "...") {
+		if strings.HasSuffix(strings.TrimSuffix(w, "]"), "...") {
 			most = math.MaxInt
 		}
 	}
