@@ -81,6 +81,10 @@ breaks a key of `niwa.toml`, a command, or an input of `action.yml`. Never delet
   one, so `markBooted` writes the new one.
 - **Read the screen as PPM.** QEMU writes PNG several times slower, and the machine
   stands still meanwhile.
+- **Keep the pointer out of the screen.** A desktop that draws it there covers the text
+  that a check reads. The kernel hides the pointer of the graphics card from desktops
+  that do not know virtual machines. `AQ_NO_ATOMIC` helps Hyprland, the part `no-pointer`
+  helps COSMIC and niri, and `hidePointer` helps Windows.
 - **Give Mesa no threads in a desktop.** Wayfire and Debian's Sway do not wait for
   them. The kernel then copies a buffer that is not drawn yet, and the screen of QEMU
   stays one change behind. `LP_NUM_THREADS=0` in `parts/tty.sh` prevents it.

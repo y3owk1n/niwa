@@ -73,6 +73,7 @@ These parts do most of that work:
 | `sway` | The configuration of Sway |
 | `terra` | The Terra package repository, for Fedora |
 | `autostart` | Runs `niwa-session` on a full desktop |
+| `no-pointer` | The pointer theme `niwa`, which is transparent. For a compositor that draws the pointer into screenshots |
 
 If the desktop needs a command at each login, write it to `/etc/niwa/start` and
 make that file executable. `niwa-session` runs it.
