@@ -531,11 +531,34 @@ func (m machine) progress(step string) (stop func()) {
 			if now, ok := m.received(); ok && known {
 				line += fmt.Sprintf(", received %.1f MB in the last 30 seconds", float64(now-last)/1e6)
 				last = now
+			} else if n := downloading(); n > 0 {
+				line += fmt.Sprintf(", downloaded %.0f MB so far", float64(n)/1e6)
 			}
 			fmt.Fprintln(os.Stderr, line)
 		}
 	}()
 	return func() { close(done) }
+}
+
+// limaDownloads is the folder where Lima keeps the images that it downloads.
+func limaDownloads() (string, error) {
+	dir, err := os.UserCacheDir()
+	return filepath.Join(dir, "lima", "download"), err
+}
+
+// downloading is the size of what Lima downloads right now.
+func downloading() (total int64) {
+	dir, err := limaDownloads()
+	if err != nil {
+		return 0
+	}
+	parts, _ := filepath.Glob(filepath.Join(dir, "*", "*", "data.*"))
+	for _, p := range parts {
+		if i, err := os.Stat(p); err == nil && time.Since(i.ModTime()) < time.Minute { // not one that broke off
+			total += i.Size()
+		}
+	}
+	return total
 }
 
 // received is how many bytes reached the network card of a Linux machine.
