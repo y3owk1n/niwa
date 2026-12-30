@@ -2,12 +2,14 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A mistake in niwa.toml stops niwa before it touches a machine.
@@ -191,11 +193,11 @@ func TestCutOffRebuild(t *testing.T) {
 }
 
 // limactlFake puts a limactl on the PATH that knows the running machines, without saved
-// states, and returns the file where it lists what it was asked.
+// states, and returns the file where it lists what it was asked. It builds nothing.
 func limactlFake(t *testing.T, home string, running ...string) (log string) {
 	t.Helper()
 	bin, log := t.TempDir(), filepath.Join(t.TempDir(), "log")
-	script := "#!/bin/sh\necho \"$*\" >> " + quote(log) + "\n[ \"$1\" = list ] || exit 0\ncase \"$*\" in\n"
+	script := "#!/bin/sh\necho \"$*\" >> " + quote(log) + "\ncase $1 in snapshot|stop) exit;; list) ;; *) exit 1;; esac\ncase \"$*\" in\n"
 	names := ""
 	for _, m := range running {
 		script += "*' " + m + "') echo Running; exit;;\n"
@@ -226,6 +228,58 @@ func TestListBuild(t *testing.T) {
 	for name, want := range map[string]string{"debian": "another niwa builds it", "fedora": "niwa create --again fedora"} {
 		if !regexp.MustCompile("(?m)^" + name + " .*" + want + "$").MatchString(out) {
 			t.Errorf("want %q for %s in:\n%s", want, name, out)
+		}
+	}
+}
+
+// check turns off machines that nobody used for an hour when it needs their memory,
+// and no other ones.
+func TestCheckFreesMemory(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("NIWA_HOME", home)
+	memory, err := hostMemory()
+	if err != nil {
+		t.Fatal(err)
+	}
+	running := []string{"recent", "locked"}
+	for i := range int(memory>>33/4) + 1 { // more than fit
+		running = append(running, fmt.Sprintf("old-%d", i))
+	}
+	log := limactlFake(t, home, running...)
+	for _, m := range running {
+		unlock, err := machine(m).lock()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m == "locked" {
+			defer unlock()
+		} else {
+			unlock()
+		}
+		if m != "recent" {
+			was := time.Now().Add(-2 * time.Hour)
+			if err := os.Chtimes(filepath.Join(home, "locks", m), was, was); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	dir := t.TempDir()
+	if err := errors.Join(
+		os.Mkdir(filepath.Join(dir, "checks"), 0o755),
+		os.WriteFile(filepath.Join(dir, "checks", "greets"), []byte("#!/bin/sh\n"), 0o755),
+		os.WriteFile(filepath.Join(dir, "niwa.toml"), []byte("name = \"x\"\nchecks = \"checks\"\nmachines = [\"fedora\"]"), 0o644),
+	); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	_ = run([]string{"check"}) // the fake cannot build fedora
+	b, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for m, off := range map[string]bool{"old-0": true, "recent": false, "locked": false} {
+		if strings.Contains(string(b), "stop --force "+m+"\n") != off {
+			t.Errorf("%s: want turned off %v, limactl got:\n%s", m, off, b)
 		}
 	}
 }

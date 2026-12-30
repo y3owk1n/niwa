@@ -345,7 +345,16 @@ func onMachine(use, short string, do func(machine, []string) error) *cobra.Comma
 			}
 			return completeMachines()
 		},
-		RunE: func(_ *cobra.Command, args []string) error { return do(machine(args[0]), args[1:]) },
+		RunE: func(_ *cobra.Command, args []string) error {
+			m := machine(args[0])
+			m.used()
+			go func() { // a shell can stay open for hours
+				for range time.Tick(time.Minute) {
+					m.used()
+				}
+			}()
+			return do(m, args[1:])
+		},
 	}
 }
 

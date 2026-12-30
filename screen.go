@@ -355,6 +355,20 @@ func (m machine) desktopScript(name string, args ...string) error {
 	return m.run(append([]string{"sh", "-c", `[ -x "$0" ] || { echo "this machine has no $0" >&2; exit 1; }; exec "$0" "$@"`, file}, args...))
 }
 
+// A vnc is the live screen, and who watches it.
+type vnc struct {
+	Host, Service string
+	Clients       []any
+}
+
+func (q *qmp) vnc() (v vnc, err error) {
+	b, err := q.ask("query-vnc", nil)
+	if err != nil {
+		return v, err
+	}
+	return v, json.Unmarshal(b, &v)
+}
+
 // view opens the live screen in a VNC app, with a password that is new each time.
 func (m machine) view() error {
 	q, err := m.qmp()
@@ -366,12 +380,8 @@ func (m machine) view() error {
 	if err := q.do("set_password", map[string]any{"protocol": "vnc", "password": password}); err != nil {
 		return err
 	}
-	b, err := q.ask("query-vnc", nil)
+	vnc, err := q.vnc()
 	if err != nil {
-		return err
-	}
-	var vnc struct{ Host, Service string }
-	if err := json.Unmarshal(b, &vnc); err != nil {
 		return err
 	}
 	return openScreen(vnc.Host+":"+vnc.Service, password)
