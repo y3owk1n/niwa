@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -779,13 +780,46 @@ func (m machine) runUntil(args []string, limit time.Duration) error {
 // app starts a program in the desktop session and leaves it running.
 func (m machine) app(args []string) error {
 	if m.windows() {
-		command, script, err := windowsApp(args)
+		command, script, err := windowsApp(args, "")
 		if err != nil {
 			return err
 		}
 		return m.ssh(command, strings.NewReader(script), os.Stdout, os.Stderr, m.inWindowsSession()...)
 	}
 	return m.ssh(inSession([]string{"sh", "-c", `setsid "$@" > /tmp/app.log 2>&1 < /dev/null &`, "sh"}, args...), nil, os.Stdout, os.Stderr)
+}
+
+// open shows a page in a browser. A page without a scheme is a file, and its path
+// starts at the folder where the tool's files are.
+func (m machine) open(page string) error {
+	to, err := url.Parse(page)
+	if err != nil {
+		return err
+	}
+	if to.Scheme == "" {
+		base := &url.URL{Scheme: "file", Path: "/opt/"}
+		if m.windows() {
+			base.Path = "/C:/opt/"
+		}
+		if !strings.HasPrefix(to.Path, "/") {
+			t, err := loadTool()
+			if err != nil {
+				return err
+			}
+			base.Path += t.Name + "/"
+		}
+		to = base.ResolveReference(to)
+	}
+	if m.windows() {
+		command, script, err := windowsApp([]string{edge, "--no-first-run", "--start-maximized", to.String()}, "nul")
+		if err != nil {
+			return err
+		}
+		return m.ssh(command, strings.NewReader(script), os.Stdout, os.Stderr, m.inWindowsSession()...)
+	}
+	// Firefox shows its controls to other programs on GNOME only when it is asked to.
+	return m.ssh(inSession([]string{"sh", "-c", `command -v firefox > /dev/null || { echo "this machine has no browser" >&2; exit 1; }
+MOZ_ENABLE_WAYLAND=1 GNOME_ACCESSIBILITY=1 setsid firefox "$0" > /dev/null 2>&1 < /dev/null &`, to.String()}), nil, os.Stdout, os.Stderr)
 }
 
 // appLog is the output of the last app, or nothing.

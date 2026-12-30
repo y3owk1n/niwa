@@ -2,5 +2,5 @@
 # A click lands on the button, which then turns green.
 set -euo pipefail
 m=$1; . "$(dirname "$0")/../lib.sh"
-open_page
+niwa open "$m" page.html
 press_button 1

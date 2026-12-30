@@ -70,6 +70,7 @@ List desktop machines, such as `machines = ["gnome", "kde"]`. Then use these
 commands in a check:
 
 - `niwa app "$1" hello` starts the app and leaves it open.
+- `niwa open "$1" page.html` shows one of your `files`, or a web address, in a browser.
 - `niwa type "$1" "some text"` types on the machine's keyboard.
 - `niwa key "$1" super+q` presses keys together.
 - `niwa click "$1" 640 400` clicks at a pixel of the screenshot. Add `right`,
@@ -82,7 +83,8 @@ commands in a check:
 
 An app needs time to open, so these commands can wait up to a number of seconds:
 
-- `niwa app --wait 10 "$1" hello` until the app shows its window.
+- `niwa app --wait 10 "$1" hello` until the app shows its window. `niwa open` can wait
+  in the same way.
 - `niwa find "$1" ff00ff --wait 10` until the colour is there and stands still.
 - `niwa shot "$1" build/hello.png --wait 10` until the whole screen stands still. It
   does that before the app opens too, so wait for the app first.

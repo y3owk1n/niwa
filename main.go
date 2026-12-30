@@ -150,6 +150,9 @@ func commands() *cobra.Command {
 			}
 			return err
 		})), "the program shows something on the screen"),
+		waiting(onMachine("open MACHINE PAGE", "Open a web page, or a file of the tool, in a browser", func(m machine, args []string) error {
+			return m.opens(limit(), func() error { return m.open(args[0]) })
+		}), "the browser shows something on the screen"),
 		onMachine("log MACHINE", "Print what the last niwa app wrote", func(m machine, _ []string) error {
 			if err := m.on(); err != nil {
 				return err

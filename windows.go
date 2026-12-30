@@ -149,21 +149,25 @@ func windowsCommand(args []string) (string, error) {
 // windowsApp starts a program that outlives the SSH connection. Windows ends
 // everything else that the connection started. The script comes on the input of
 // the command. PowerShell can do the same, but takes seconds longer to start.
-func windowsApp(args []string) (command, script string, err error) {
+// Without a log, the program gets a new one, and niwa log shows it.
+func windowsApp(args []string, log string) (command, script string, err error) {
 	program, err := windowsCommand(args)
 	if err != nil {
 		return "", "", err
 	}
 	file := `C:\Users\lab\AppData\Local\Temp\niwa-` + rand.Text() + ".js"
-	return windowsSession + "more > " + file + " & cscript //nologo " + file, "var command = " + jscriptString(program) + windowsAppScript, nil
+	return windowsSession + "more > " + file + " & cscript //nologo " + file, "var command = " + jscriptString(program) + ", log = " + jscriptString(log) + windowsAppScript, nil
 }
 
 const windowsAppScript = `;
-var files = new ActiveXObject("Scripting.FileSystemObject"), log = "C:\\Users\\lab\\app.log";
+var files = new ActiveXObject("Scripting.FileSystemObject");
 files.DeleteFile(WScript.ScriptFullName);
-try { files.DeleteFile(log) } catch (e) {}
-if (files.FileExists(log)) log = "C:\\Users\\lab\\app-" + new Date().getTime() + ".log"; // another program has it open
-var name = files.CreateTextFile("C:\\niwa\\app-log", true); name.Write(log); name.Close();
+if (!log) {
+  log = "C:\\Users\\lab\\app.log";
+  try { files.DeleteFile(log) } catch (e) {}
+  if (files.FileExists(log)) log = "C:\\Users\\lab\\app-" + new Date().getTime() + ".log"; // another program has it open
+  var name = files.CreateTextFile("C:\\niwa\\app-log", true); name.Write(log); name.Close();
+}
 var wmi = GetObject("winmgmts:root\\cimv2"), hidden = wmi.Get("Win32_ProcessStartup").SpawnInstance_();
 hidden.ShowWindow = 0;
 var process = wmi.Get("Win32_Process"), start = process.Methods_("Create").InParameters.SpawnInstance_();
@@ -225,11 +229,13 @@ foreach ($i in 1..100) {
 exit 1`, io.Discard)
 }
 
+const edge = `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`
+
 // openEdgeOnce uses up the welcome tab that covers the first page. Edge has no
 // policy against it. The window is closed with a key, because Edge opens the old
 // tabs again after a kill.
 func (m machine) openEdgeOnce() error {
-	if err := m.app([]string{`C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`, "--no-first-run", "about:blank"}); err != nil {
+	if err := m.app([]string{edge, "--no-first-run", "about:blank"}); err != nil {
 		return err
 	}
 	time.Sleep(15 * time.Second)

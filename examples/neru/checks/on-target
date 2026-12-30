@@ -3,5 +3,5 @@
 set -euo pipefail
 m=$1; . "$(dirname "$0")/../lib.sh"
 skip_on "$no_place" river mango scroll
-start_neru; open_form mark
+start_neru; niwa open "$m" pages/mark.html
 on_target 1
