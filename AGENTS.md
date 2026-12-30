@@ -57,8 +57,9 @@ check on a stopped machine includes its boot, so measure speed on a running one.
   machine as ready when a provision script fails.
 - **Turn machines off through QMP.** `limactl stop` presses the power button,
   which KDE can ignore, and then waits for minutes.
-- **Rebuild the machines after a QEMU update.** A saved machine loads only in the
-  QEMU build that saved it.
+- **Save the machines again after a QEMU update.** A saved machine loads only in the
+  QEMU build that saved it, and on the same kind of processor. `ready` boots the disk
+  that a build leaves as `built`, and saves that.
 - **Use QEMU 11.2 or newer.** From 9.2 to 11.1, QEMU looks for a setting of the
   graphics card at the wrong address when it saves or loads the second monitor. The
   byte that it finds decides the format, and one in 16 loads then fails with

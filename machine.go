@@ -440,6 +440,21 @@ func (m machine) build(replace bool) error {
 	if err := m.lima("stop", string(m)); err != nil {
 		return err
 	}
+	if err := m.lima("snapshot", "create", string(m), "--tag", "built"); err != nil {
+		return err
+	}
+	if err := m.finish(r); err != nil {
+		return err
+	}
+	sum, _, err := m.sources()
+	if err != nil {
+		return err
+	}
+	return m.sign(sum)
+}
+
+// finish boots a machine from its built disk, and saves it as "base".
+func (m machine) finish(r recipe) error {
 	if err := m.start(); err != nil {
 		return err
 	}
@@ -458,10 +473,7 @@ func (m machine) build(replace bool) error {
 			}
 		}
 	}
-	if err := m.save("base"); err != nil {
-		return err
-	}
-	return m.sign()
+	return m.save("base")
 }
 
 // progress says every half minute that a step still runs, and how much the machine
@@ -559,12 +571,61 @@ func qemuSaves() error {
 	return fmt.Errorf("QEMU %s.%s sometimes cannot load a machine that it saved, install 11.2 or newer, see docs/linux.md in the niwa repo", n[1], n[2])
 }
 
-func (m machine) sign() error {
-	sum, qemu, err := m.sources()
+// sign writes down what the machine was built from, and what saved it.
+func (m machine) sign(sum string) error {
+	qemu, err := qemuVersion()
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(m.signature(), []byte(sum+"\n"+qemu+"\n"), 0o644)
+	return os.WriteFile(m.signature(), []byte(sum+"\n"+qemu+"\n"+processor()+"\n"), 0o644)
+}
+
+// ready makes sure that the machine has a saved state that loads here. One from another
+// QEMU or processor does not. The built disk then boots and is saved again, which is
+// much faster than a build.
+func (m machine) ready() error {
+	var tags []string
+	if m.exists() {
+		var err error
+		if tags, err = m.tags(); err != nil {
+			return err
+		}
+	}
+	saved := slices.Contains(tags, "base")
+	if !slices.Contains(tags, "built") { // an older niwa did not keep it
+		if saved {
+			return nil
+		}
+		return m.create(false)
+	}
+	b, _ := os.ReadFile(m.signature()) // a build that was cut off has none
+	was := append(strings.Split(string(b), "\n"), "", "")
+	qemu, err := qemuVersion()
+	if err != nil || saved && was[1] == qemu && was[2] == processor() {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "%s: its saved states are from another QEMU or processor, saving it again\n", m)
+	r, err := m.recipe()
+	if err != nil {
+		return err
+	}
+	if err := m.discard(); err != nil {
+		return err
+	}
+	for _, t := range tags {
+		if t != "built" {
+			if err := m.lima("snapshot", "delete", string(m), "--tag", t); err != nil {
+				return err
+			}
+		}
+	}
+	if err := m.lima("snapshot", "apply", string(m), "--tag", "built"); err != nil {
+		return err
+	}
+	if err := m.finish(r); err != nil {
+		return err
+	}
+	return m.sign(was[0]) // its script can have changed since the build
 }
 
 // outdated says why the machine should be built again, or nothing. An older
@@ -582,7 +643,7 @@ func (m machine) outdated() string {
 	switch {
 	case len(was) < 2:
 		return ""
-	case was[1] != qemu:
+	case was[1] != qemu && len(was) < 4: // a newer niwa saves it again by itself
 		return "QEMU is another version, so its saved states do not load"
 	case was[0] != sum:
 		return "its script changed"
@@ -593,10 +654,8 @@ func (m machine) outdated() string {
 // begin makes sure that the machine is there and runs. A stopped one starts
 // from its saved state, and a running one stays as it is.
 func (m machine) begin() error {
-	if done, err := m.built(); err != nil {
+	if err := m.ready(); err != nil {
 		return err
-	} else if !done {
-		return m.create(false)
 	}
 	if m.running() {
 		return nil

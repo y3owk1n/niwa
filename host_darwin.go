@@ -44,6 +44,12 @@ func hostMemory() (uint64, error) {
 // hostReady says what keeps this computer from running a machine.
 func hostReady() error { return nil }
 
+// processor names the kind of processor.
+func processor() string {
+	name, _ := syscall.Sysctl("machdep.cpu.brand_string")
+	return name
+}
+
 // shareSpace has cp make a file that takes space only for what changes later.
 const shareSpace = "-c"
 
