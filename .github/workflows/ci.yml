@@ -33,10 +33,12 @@ jobs:
           - path: examples/hello
           - path: examples/window
             args: sway
+            cache: sway
     steps:
       - uses: actions/checkout@v7
       - uses: ./
         with:
           path: ${{ matrix.path }}
           args: ${{ matrix.args }}
+          cache: ${{ matrix.cache || 'true' }}
           artifact: failed-${{ strategy.job-index }}

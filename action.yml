@@ -13,7 +13,7 @@ inputs:
     description: The folder of niwa.toml.
     default: "."
   cache:
-    description: Keep the built machines between runs.
+    description: Keep the built machines between runs. true for all, false for none, or the names of some.
     default: "true"
   artifact:
     description: The name of the artifact with what failed checks left. Each use in one run needs its own.
@@ -45,15 +45,24 @@ runs:
       env:
         ARGS: ${{ inputs.args }}
         TOOL: ${{ inputs.path }}
+        CACHE: ${{ inputs.cache }}
       run: |
         cd "$GITHUB_ACTION_PATH"
         niwa=$({ cat oku.lock go.sum ./*.go; find machines -type f | sort | xargs cat; } | sha256sum | cut -c1-32)
         echo "tools=niwa-tools-$niwa" >> "$GITHUB_OUTPUT"
         cd "$GITHUB_WORKSPACE/$TOOL"
-        # Its own machines, and the script that changes what is saved.
-        own=$(sed -nE 's/^(recipes|prepare) *= *"([^"]*)".*/\2/p' niwa.toml)
-        tool=$({ cat niwa.toml; for f in $own; do find "$f" -type f | sort | xargs cat; done; } | sha256sum)
-        echo "machines=niwa-machines-$(echo "$ARGS $(date +%Y-%m) $niwa $tool" | sha256sum | cut -c1-32)" >> "$GITHUB_OUTPUT"
+        # The files that a key of niwa.toml names.
+        files() { for f in $(sed -nE "s/^($1) *= *\"([^\"]*)\".*/\2/p" niwa.toml); do find "$f" -type f | sort | xargs cat; done; }
+        if [ "$CACHE" = true ]; then
+          # Its own machines, and the script that changes what is saved.
+          of="$ARGS $({ cat niwa.toml; files 'recipes|prepare'; } | sha256sum)"
+          paths="$HOME/.niwa/lima"
+        else # only these machines, which jobs with other arguments can share
+          of="$CACHE $(files recipes | sha256sum)"
+          paths=$(printf "$HOME/.niwa/lima/%s\n" _config $CACHE)
+        fi
+        echo "machines=niwa-machines-$(echo "$of $(date +%Y-%m) $niwa" | sha256sum | cut -c1-32)" >> "$GITHUB_OUTPUT"
+        printf 'paths<<END\n%s\nEND\n' "$paths" >> "$GITHUB_OUTPUT"
 
     - uses: actions/cache@v6
       with:
@@ -95,10 +104,10 @@ runs:
     # Runners have several kinds of processor. On another one than before, niwa boots
     # the machines and saves them again.
     - uses: actions/cache/restore@v6
-      if: inputs.cache == 'true'
+      if: inputs.cache != 'false'
       id: machines
       with:
-        path: ~/.niwa/lima
+        path: ${{ steps.keys.outputs.paths }}
         key: ${{ steps.keys.outputs.machines }}
 
     - name: Run the checks
@@ -128,7 +137,7 @@ runs:
         if-no-files-found: ignore
 
     - uses: actions/cache/save@v6
-      if: ${{ success() && inputs.cache == 'true' && steps.machines.outputs.cache-hit != 'true' }}
+      if: ${{ success() && inputs.cache != 'false' && steps.machines.outputs.cache-hit != 'true' }}
       with:
-        path: ~/.niwa/lima
+        path: ${{ steps.keys.outputs.paths }}
         key: ${{ steps.keys.outputs.machines }}
