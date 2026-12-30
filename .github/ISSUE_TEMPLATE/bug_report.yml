@@ -4,8 +4,14 @@ labels: ["bug"]
 body:
   - type: input
     attributes:
-      label: Mac and macOS version
-      placeholder: M4, macOS 27.3
+      label: niwa version
+      description: What `niwa --version` prints.
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Computer and system
+      placeholder: M4 with macOS 27.3, or x86-64 with Ubuntu 26.04 in WSL2
     validations:
       required: true
   - type: input
