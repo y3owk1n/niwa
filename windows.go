@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"crypto/rand"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -191,18 +190,10 @@ func jscriptString(s string) string {
 	return `"` + b.String() + `"`
 }
 
-func powershellCommand(script string) string {
-	var b []byte
-	for _, u := range utf16.Encode([]rune(script)) {
-		b = append(b, byte(u), byte(u>>8))
-	}
-	return windowsSession + "powershell -NoProfile -EncodedCommand " + base64.StdEncoding.EncodeToString(b)
-}
-
 // powershell runs a script in the desktop session.
 func (m machine) powershell(script string, out io.Writer) error {
 	var errs bytes.Buffer
-	if err := m.ssh(powershellCommand("$ProgressPreference = 'SilentlyContinue'\n"+script), nil, out, &errs, m.inWindowsSession()...); err != nil {
+	if err := m.ssh(windowsSession+windowsScript, strings.NewReader("$ProgressPreference = 'SilentlyContinue'\n"+script), out, &errs, m.inWindowsSession()...); err != nil {
 		return fmt.Errorf("powershell: %w\n%s", err, tail(errs.Bytes(), 5))
 	}
 	return nil
@@ -249,13 +240,13 @@ func (m machine) openEdgeOnce() error {
 	return nil
 }
 
-// windowsAdmin runs a script from its input, because a command line has at most 8191
+// windowsScript runs a script from its input, because a command line has at most 8191
 // characters.
-const windowsAdmin = `powershell -NoProfile -ExecutionPolicy Bypass -Command "iex ([Console]::In.ReadToEnd())"`
+const windowsScript = `powershell -NoProfile -ExecutionPolicy Bypass -Command "iex ([Console]::In.ReadToEnd())"`
 
 func (m machine) asAdmin(what, script string) error {
 	var errs bytes.Buffer
-	if err := m.ssh(windowsAdmin, strings.NewReader(script), io.Discard, &errs); err != nil {
+	if err := m.ssh(windowsScript, strings.NewReader(script), io.Discard, &errs); err != nil {
 		return fmt.Errorf("%s: %w\n%s", what, err, tail(errs.Bytes(), 5))
 	}
 	return nil
