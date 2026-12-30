@@ -11,4 +11,4 @@ else
   ln -s firefox-esr /usr/bin/firefox
 fi
 apt-get install -y -qq $browsers at-spi2-core dbus-user-session dbus-x11 libei1 liboeffis1 libpipewire-0.3-0 \
-  libxtst6 libxrandr2 libcairo2 libfontconfig1 fonts-dejavu-core fonts-noto-cjk jq mousepad wayland-utils
+  libxtst6 libxrandr2 libcairo2 libfontconfig1 fonts-dejavu-core fonts-noto-cjk jq mousepad wayland-utils wl-clipboard xclip

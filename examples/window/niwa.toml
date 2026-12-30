@@ -1,4 +1,4 @@
 name = "window"
-files = ["page.html", "mouse.html", "text.html", "fill"]
+files = ["page.html", "mouse.html", "text.html", "clipboard.html", "fill"]
 checks = "checks"
 machines = ["sway", "x11"]

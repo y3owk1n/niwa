@@ -193,6 +193,12 @@ func commands() *cobra.Command {
 		verbatim(onMachine("type MACHINE TEXT...", "Type on the machine's keyboard", func(m machine, args []string) error {
 			return m.typeText(strings.Join(args, " "))
 		})),
+		verbatim(onMachine("clipboard MACHINE [TEXT]", "Print the clipboard, or put a text on it", func(m machine, args []string) error {
+			if len(args) == 0 {
+				return m.clipboard()
+			}
+			return m.setClipboard(args[0])
+		})),
 		verbatim(onMachine("key MACHINE KEY[+KEY]", "Press a key, such as escape or super+q", func(m machine, args []string) error {
 			return m.key(args[0])
 		})),
