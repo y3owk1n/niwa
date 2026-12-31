@@ -182,7 +182,7 @@ func (m machine) opens(limit time.Duration, start func() error) error {
 	if limit == 0 {
 		return start()
 	}
-	_, err := m.appears(limit, start, 1, 2)
+	_, err := m.appears(limit, start, nil, 1, 2)
 	return err
 }
 
@@ -203,7 +203,7 @@ func (m machine) opensOn(monitor int, limit time.Duration, start func() error) e
 	if limit == 0 {
 		limit = 20 * time.Second
 	}
-	changed, err := m.appears(limit, start, monitor)
+	changed, err := m.appears(limit, start, nil, monitor)
 	if errors.Is(err, errNothingNew) && changed != 0 {
 		return fmt.Errorf("it opened on monitor %d of %s, not on %d", changed, m, monitor)
 	}
@@ -211,8 +211,9 @@ func (m machine) opensOn(monitor int, limit time.Duration, start func() error) e
 }
 
 // appears waits until one of the monitors shows something new and stands still. It
-// returns the monitor that changed, also when that is another one.
-func (m machine) appears(limit time.Duration, start func() error, on ...int) (changed int, err error) {
+// returns the monitor that changed, also when that is another one. It ends early when
+// failed, which can be nil, returns an error.
+func (m machine) appears(limit time.Duration, start, failed func() error, on ...int) (changed int, err error) {
 	look := func() (all [2]picture, err error) {
 		all[0], err = m.picture(1)
 		all[1], _ = m.picture(2) // it can be off
@@ -230,6 +231,11 @@ func (m machine) appears(limit time.Duration, start func() error, on ...int) (ch
 		now, err := look()
 		if err != nil {
 			return 0, err
+		}
+		if failed != nil {
+			if err := failed(); err != nil {
+				return 0, err
+			}
 		}
 		changed = 0
 		for i := range now {

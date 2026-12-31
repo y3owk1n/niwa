@@ -274,8 +274,12 @@ func commands() *cobra.Command {
 			return m.run(args)
 		})), "the command succeeds, and to show only its last output"),
 		waiting(verbatim(onMachine("app MACHINE PROGRAM...", "Start a program in the desktop session and leave it running", func(m machine, args []string) error {
-			err := m.opens(limit(), func() error { return m.app(args) })
-			if errors.Is(err, errNothingNew) {
+			start := func() error { return m.app(args) }
+			if limit() == 0 {
+				return start()
+			}
+			_, err := m.appears(limit(), start, m.appFailed, 1, 2)
+			if err != nil {
 				err = fmt.Errorf("%w\n%s", err, tail(m.appLog(), 10))
 			}
 			return err
