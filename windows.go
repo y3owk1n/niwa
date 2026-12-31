@@ -342,6 +342,12 @@ func (w windows) setUp(script string, log io.Writer) error {
 	return w.m.ssh(windowsScript, windowsInput(script), log, log)
 }
 
+// installed drops the copies that Lima made of the installer and its drivers. After the
+// install, Lima only reads the label at the start of such a disc.
+func (w windows) installed() error {
+	return errors.Join(shorten(filepath.Join(w.m.dir(), "iso")), shorten(filepath.Join(w.m.dir(), "virtio-win")))
+}
+
 func (w windows) desktopUp() error {
 	if err := w.m.waitFor(3*time.Minute, windowsSession+"tasklist | findstr explorer.exe", w.session()...); err != nil {
 		return err

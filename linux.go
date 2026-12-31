@@ -62,6 +62,8 @@ func (l linux) setUp(script string, log io.Writer) error {
 	return l.m.ssh(root+" bash -eu && sudo chown -R lab:lab /home/lab", strings.NewReader(script), log, log)
 }
 
+func (l linux) installed() error { return nil }
+
 func (l linux) desktopUp() error {
 	if err := l.m.waitFor(90*time.Second, "test -s /tmp/session.env"); err != nil {
 		return err
