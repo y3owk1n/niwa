@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -430,10 +432,16 @@ func (r *room) add(gb int) (leave func()) {
 // others use the same one.
 const skipped = 77
 
+// options are the flags of niwa check.
+type options struct {
+	times, jobs  int
+	failed, json bool
+}
+
 // check runs every check on every machine, or the named ones. Machines run at
 // the same time. Each check starts from a freshly reset machine. With again, it runs
 // only what failed the last time. With jobs, copies of a machine share its checks.
-func check(args []string, times, jobs int, again bool) error {
+func check(args []string, o options) error {
 	t, err := loadTool()
 	if err != nil {
 		return err
@@ -470,12 +478,15 @@ func check(args []string, times, jobs int, again bool) error {
 	due := map[string][]string{} // the checks of each machine
 	for _, name := range machines {
 		for _, c := range names {
-			if _, err := os.Stat(t.failure(machine(name), c)); err == nil || !again {
+			if _, err := os.Stat(t.failure(machine(name), c)); err == nil || !o.failed {
 				due[name] = append(due[name], c)
 			}
 		}
 	}
 	if machines = slices.DeleteFunc(slices.Clone(machines), func(name string) bool { return due[name] == nil }); len(machines) == 0 {
+		if o.json {
+			return printJSON(report{Results: []result{}})
+		}
 		fmt.Println("nothing failed the last time")
 		return nil
 	}
@@ -495,7 +506,7 @@ func check(args []string, times, jobs int, again bool) error {
 	var mine []string
 	for _, name := range machines {
 		total += machine(name).memory()
-		most += machine(name).memory() * min(jobs, times*len(due[name]))
+		most += machine(name).memory() * min(o.jobs, o.times*len(due[name]))
 		mine = append(mine, string(own(name)))
 	}
 	if err := room.share(most, mine); err != nil {
@@ -506,19 +517,22 @@ func check(args []string, times, jobs int, again bool) error {
 	defer done()
 	runs := 0
 	for _, checks := range due {
-		runs += len(checks) * times
+		runs += len(checks) * o.times
 	}
-	tally := func(s style) string { // needs mu
-		n := map[string]int{}
-		for _, all := range verdicts {
-			for _, v := range all {
-				n[v]++
+	results := []result{}
+	count := func(verdict string) (n int) { // needs mu
+		for _, r := range results {
+			if r.Result == verdict {
+				n++
 			}
 		}
+		return n
+	}
+	tally := func(s style) string { // needs mu
 		var parts []string
 		for _, p := range [][3]string{{"FAIL", "failed", red}, {"PASS", "passed", green}, {"SKIP", "skipped", yellow}} {
-			if n[p[0]] > 0 {
-				parts = append(parts, s.paint(p[2], fmt.Sprintf("%d %s", n[p[0]], p[1])))
+			if n := count(p[0]); n > 0 {
+				parts = append(parts, s.paint(p[2], fmt.Sprintf("%d %s", n, p[1])))
 			}
 		}
 		return strings.Join(parts, ", ")
@@ -577,12 +591,24 @@ func check(args []string, times, jobs int, again bool) error {
 			out = strings.TrimSpace(out + "\n" + err.Error())
 		}
 		verdicts[key] = append(verdicts[key], verdict)
+		r := result{name, c, verdict, tenths(time.Since(start).Seconds()), "", ""}
+		if verdict != "PASS" {
+			r.Output = out
+		}
+		if verdict == "FAIL" {
+			r.Evidence = left
+		}
+		results = append(results, r)
 		done()
-		line := fmt.Sprintf("%s  %-16s %-18s %s\n", painted(verdict), name, c, toOut.paint(dim, fmt.Sprintf("%5.1fs", time.Since(start).Seconds())))
+		to, paper := os.Stdout, toOut
+		if o.json { // which has stdout for itself
+			to, paper = os.Stderr, toErr
+		}
+		line := fmt.Sprintf("%s  %-16s %-18s %s\n", paper.paint(colourOf[verdict], verdict), name, c, paper.paint(dim, fmt.Sprintf("%5.1fs", r.Seconds)))
 		if verdict != "PASS" && out != "" {
 			line += "      " + strings.ReplaceAll(out, "\n", "\n      ") + "\n"
 		}
-		write(os.Stdout, line)
+		write(to, line)
 		bar.says(tally(style{}))
 		return err != nil
 	}
@@ -603,8 +629,8 @@ func check(args []string, times, jobs int, again bool) error {
 					defer func() { _ = m.discard() }()
 				}
 			}
-			queue := make(chan string, times*len(due[name]))
-			for _, c := range slices.Repeat(due[name], times) {
+			queue := make(chan string, o.times*len(due[name]))
+			for _, c := range slices.Repeat(due[name], o.times) {
 				queue <- c
 			}
 			close(queue)
@@ -619,7 +645,7 @@ func check(args []string, times, jobs int, again bool) error {
 				if tag == "" && broken == nil {
 					tag, broken = t.prepare(stop, m)
 				}
-				for broken == nil && number < jobs && len(queue) > 0 {
+				for broken == nil && number < o.jobs && len(queue) > 0 {
 					leave := room.tryEnter(gb)
 					if leave == nil {
 						break
@@ -629,7 +655,7 @@ func check(args []string, times, jobs int, again bool) error {
 					if err != nil {
 						leave()
 						say(name, "its checks run one after another, no copy for them: %v", err)
-						number = jobs
+						number = o.jobs
 						break
 					}
 					copies.Go(func() {
@@ -649,7 +675,12 @@ func check(args []string, times, jobs int, again bool) error {
 	}
 	wg.Wait()
 	end()
-	if len(machines) > 1 || times > 1 {
+	seconds := time.Since(begin).Seconds()
+	if o.json {
+		if err := printJSON(report{count("PASS"), count("FAIL"), count("SKIP"), tenths(seconds), results}); err != nil {
+			return err
+		}
+	} else if len(machines) > 1 || o.times > 1 {
 		summary(machines, names, verdicts)
 	}
 	if stop.Err() != nil {
@@ -663,10 +694,34 @@ func check(args []string, times, jobs int, again bool) error {
 	return nil
 }
 
-// painted gives a result its colour. The text keeps its width.
-func painted(verdict string) string {
-	return toOut.paint(map[string]string{"PASS": green, "FAIL": red, "SKIP": yellow}[verdict], verdict)
+var colourOf = map[string]string{"PASS": green, "FAIL": red, "SKIP": yellow}
+
+// A report is what niwa check --json prints.
+type report struct {
+	Passed  int      `json:"passed"`
+	Failed  int      `json:"failed"`
+	Skipped int      `json:"skipped"`
+	Seconds float64  `json:"seconds"`
+	Results []result `json:"results"`
 }
+
+type result struct {
+	Machine  string  `json:"machine"`
+	Check    string  `json:"check"`
+	Result   string  `json:"result"` // PASS, FAIL, or SKIP
+	Seconds  float64 `json:"seconds"`
+	Output   string  `json:"output,omitempty"`
+	Evidence string  `json:"evidence,omitempty"` // a folder
+}
+
+func printJSON(v any) error {
+	to := json.NewEncoder(os.Stdout)
+	to.SetEscapeHTML(false)
+	to.SetIndent("", "  ")
+	return to.Encode(v)
+}
+
+func tenths(seconds float64) float64 { return math.Round(seconds*10) / 10 }
 
 // summary prints a table with a row for each machine and a column for each check. A
 // check that ran several times shows how many of them passed.

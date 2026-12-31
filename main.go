@@ -67,7 +67,7 @@ func commands() *cobra.Command {
 		root.AddCommand(commands...)
 	}
 	var monitor, wait, times, jobs int
-	var again, old, all, failed bool
+	var again, old, all, failed, asJSON bool
 	var text string
 	// onMonitor adds --monitor to a command.
 	onMonitor := func(c *cobra.Command) *cobra.Command {
@@ -109,6 +109,11 @@ func commands() *cobra.Command {
 			}
 			return nil
 		}
+		return c
+	}
+	// inJSON adds --json to a command.
+	inJSON := func(c *cobra.Command) *cobra.Command {
+		c.Flags().BoolVar(&asJSON, "json", false, "print JSON, for a script")
 		return c
 	}
 	limit := func() time.Duration { return time.Duration(wait) * time.Second }
@@ -180,7 +185,7 @@ func commands() *cobra.Command {
 			if jobs < 1 {
 				return errors.New("--jobs is a number from 1")
 			}
-			return check(args, times, jobs, failed)
+			return check(args, options{times: times, jobs: jobs, failed: failed, json: asJSON})
 		},
 	}
 	checks.Flags().BoolVar(&failed, "failed", false, "run only what failed the last time")
@@ -209,8 +214,10 @@ func commands() *cobra.Command {
 	})
 	log.Flags().BoolVarP(&follow, "follow", "f", false, "print what comes, also from the next app, until Ctrl+C")
 
+	inJSON(checks)
+
 	group("Machines",
-		&cobra.Command{Use: "machines", Short: "List the machines that niwa can build", Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error { return listRecipes() }},
+		inJSON(&cobra.Command{Use: "machines", Short: "List the machines that niwa can build", Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error { return listRecipes(asJSON) }}),
 		create,
 		locked(running, "start MACHINE...", "Start machines that are stopped, and build the missing ones", told("starting", "is ready", machine.begin)),
 		locked(reserved, "reset MACHINE...", "Put machines back to their saved state", told("resetting", "is back to its saved state", func(m machine) error {
@@ -219,7 +226,7 @@ func commands() *cobra.Command {
 			}
 			return m.begin()
 		})),
-		&cobra.Command{Use: "list", Short: "List what is built, and what is running", Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error { return listMachines() }},
+		inJSON(&cobra.Command{Use: "list", Short: "List what is built, and what is running", Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error { return listMachines(asJSON) }}),
 		down,
 		command("copy MACHINE NEW", "Make a second machine from one, to use both at the same time", func(m machine, args []string) error {
 			if err := m.known(); err != nil {
