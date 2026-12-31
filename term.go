@@ -175,6 +175,15 @@ func redraw() {
 	board.drawn = len(show)
 }
 
+// columns is how wide a list of names is.
+func columns[name ~string](names []name) int {
+	wide := 16
+	for _, n := range names {
+		wide = max(wide, len(n))
+	}
+	return wide
+}
+
 // closest returns the word that a typing mistake most likely meant, if any. The first letter
 // is almost always right.
 func closest(typed string, words []string) string {

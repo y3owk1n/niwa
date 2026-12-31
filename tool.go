@@ -527,6 +527,7 @@ func check(args []string, o options) error {
 	for _, checks := range due {
 		runs += len(checks) * o.times
 	}
+	wide, wideCheck := columns(machines), max(18, columns(names))
 	results := []result{}
 	count := func(verdict string) (n int) { // needs mu
 		for _, r := range results {
@@ -551,9 +552,9 @@ func check(args []string, o options) error {
 	// one runs a check, and tells whether it failed.
 	one := func(m machine, tag string, broken error, name, c string, start time.Time) bool {
 		if broken == nil && !toErr.live {
-			say("", "RUN   %-16s %s", name, c)
+			say("", "RUN   %-*s %s", wide, name, c)
 		}
-		_, done := busy(string(m)+" "+c, fmt.Sprintf("%-16s %-18s", name, c))
+		_, done := busy(string(m)+" "+c, fmt.Sprintf("%-*s %-*s", wide, name, wideCheck, c))
 		defer done()
 		err, out, skip, ran := broken, "", false, false
 		if err == nil {
@@ -612,7 +613,7 @@ func check(args []string, o options) error {
 		if o.json { // which has stdout for itself
 			to, paper = os.Stderr, toErr
 		}
-		line := fmt.Sprintf("%s  %-16s %-18s %s\n", paper.paint(colourOf[verdict], verdict), name, c, paper.paint(dim, fmt.Sprintf("%5.1fs", r.Seconds)))
+		line := fmt.Sprintf("%s  %-*s %-*s %s\n", paper.paint(colourOf[verdict], verdict), wide, name, wideCheck, c, paper.paint(dim, fmt.Sprintf("%5.1fs", r.Seconds)))
 		if verdict != "PASS" && out != "" {
 			line += "      " + strings.ReplaceAll(out, "\n", "\n      ") + "\n"
 		}
@@ -807,7 +808,7 @@ func tenths(seconds float64) float64 { return math.Round(seconds*10) / 10 }
 // check that ran several times shows how many of them passed.
 func summary(machines, checks []string, verdicts map[[2]string][]string) {
 	row := func(first string, cell func(check string) string) {
-		line := fmt.Sprintf("%-16s", first)
+		line := fmt.Sprintf("%-*s", columns(machines), first)
 		for _, c := range checks {
 			line += fmt.Sprintf("  %-*s", max(len(c), 5), cell(c))
 		}

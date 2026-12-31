@@ -1373,11 +1373,12 @@ func listMachines(asJSON bool) error {
 	if asJSON {
 		return printJSON(list)
 	}
+	wide := columns(names)
 	if toOut.live && len(list) > 0 {
-		fmt.Println(toOut.paint(dim, fmt.Sprintf("%-16s %-8s %8s", "NAME", "STATE", "DISK")))
+		fmt.Println(toOut.paint(dim, fmt.Sprintf("%-*s %-8s %8s", wide, "NAME", "STATE", "DISK")))
 	}
 	for _, l := range list {
-		fmt.Println(l)
+		fmt.Println(l.line(wide))
 	}
 	if old > 1 {
 		say("", "build all of these again with: niwa create --outdated")
@@ -1397,7 +1398,7 @@ type listed struct {
 	Fix      string `json:"fix,omitempty"` // a command
 }
 
-func (l listed) String() string {
+func (l listed) line(wide int) string {
 	copied, note := "", ""
 	if l.CopyOf != "" {
 		copied = "  copy of " + l.CopyOf
@@ -1415,7 +1416,7 @@ func (l listed) String() string {
 	if l.State == "Running" {
 		colour = green
 	}
-	return fmt.Sprintf("%s %s %5.1f GB%s%s", toOut.paint(bold, fmt.Sprintf("%-16s", l.Name)),
+	return fmt.Sprintf("%s %s %5.1f GB%s%s", toOut.paint(bold, fmt.Sprintf("%-*s", wide, l.Name)),
 		toOut.paint(colour, fmt.Sprintf("%-8s", l.State)), float64(l.Bytes)/1e9, toOut.paint(dim, copied), toOut.paint(yellow, note))
 }
 
