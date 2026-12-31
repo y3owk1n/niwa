@@ -546,7 +546,11 @@ func check(args []string, o options) error {
 		}
 		return strings.Join(parts, ", ")
 	}
-	bar, end := busy("", fmt.Sprintf("%d checks", runs))
+	noun := "check"
+	if runs != 1 {
+		noun = "checks"
+	}
+	bar, end := busy("", fmt.Sprintf("%d %s", runs, noun))
 	defer end()
 	var saving sync.Mutex // the same check can fail on two copies at once
 	// one runs a check, and tells whether it failed.
@@ -807,31 +811,38 @@ func tenths(seconds float64) float64 { return math.Round(seconds*10) / 10 }
 // summary prints a table with a row for each machine and a column for each check. A
 // check that ran several times shows how many of them passed.
 func summary(machines, checks []string, verdicts map[[2]string][]string) {
-	row := func(first string, cell func(check string) string) {
+	row := func(first string, cell func(check string) (text, colour string)) {
 		line := fmt.Sprintf("%-*s", columns(machines), first)
 		for _, c := range checks {
-			line += fmt.Sprintf("  %-*s", max(len(c), 5), cell(c))
+			text, colour := cell(c)
+			space := strings.Repeat(" ", max(len(c), 5)-len(text))
+			if colour != "" {
+				text = toOut.paint(colour, text)
+			}
+			line += "  " + text + space
 		}
 		fmt.Println(strings.TrimRight(line, " "))
 	}
 	fmt.Println()
-	row("", func(check string) string { return check })
+	row("", func(check string) (string, string) { return check, "" })
 	for _, m := range machines {
-		row(m, func(check string) string {
+		row(m, func(check string) (string, string) {
 			all := verdicts[[2]string{m, check}]
 			if len(all) == 0 {
-				return "-"
+				return "-", ""
 			}
-			passed := 0
+			if len(all) == 1 || all[0] == "SKIP" {
+				return all[0], colourOf[all[0]]
+			}
+			passed, colour := 0, green
 			for _, v := range all {
 				if v == "PASS" {
 					passed++
+				} else {
+					colour = red
 				}
 			}
-			if len(all) == 1 || all[0] == "SKIP" {
-				return all[0]
-			}
-			return fmt.Sprintf("%d/%d", passed, len(all))
+			return fmt.Sprintf("%d/%d", passed, len(all)), colour
 		})
 	}
 }
