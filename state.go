@@ -23,17 +23,13 @@ func (m machine) ready() error {
 			return err
 		}
 	}
-	saved := slices.Contains(tags, "base")
-	if !slices.Contains(tags, "built") { // an older niwa did not keep it
-		if saved {
-			return nil
-		}
+	if !slices.Contains(tags, "built") {
 		return m.create(false)
 	}
 	b, _ := os.ReadFile(m.signature()) // a build that was cut off has none
 	was := append(strings.Split(string(b), "\n"), "", "", "")
 	qemu, err := qemuVersion()
-	if err != nil || saved && was[1] == qemu && was[2] == processor() && was[3] == m.guest().finished() {
+	if err != nil || slices.Contains(tags, "base") && was[1] == qemu && was[2] == processor() && was[3] == m.guest().finished() {
 		return err
 	}
 	say(string(m), "niwa or QEMU changed since it was saved, so it is saved again")

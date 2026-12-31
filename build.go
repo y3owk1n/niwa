@@ -126,7 +126,7 @@ func (m machine) build(until context.Context, replace bool) error {
 	if err := m.finish(r, last); err != nil {
 		return err
 	}
-	sum, _, err := m.sources()
+	sum, err := m.sources()
 	if err != nil {
 		return err
 	}
@@ -220,24 +220,22 @@ func (m machine) finish(r recipe, number string) error {
 // signature is the file with what the machine was built from.
 func (m machine) signature() string { return filepath.Join(m.dir(), "niwa-signature") }
 
-// sources returns a sum of all that niwa builds the machine from, and the
-// version of QEMU.
-func (m machine) sources() (sum, qemu string, err error) {
+// sources returns a sum of all that niwa builds the machine from.
+func (m machine) sources() (sum string, err error) {
 	r, err := m.recipe()
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
 	h := sha256.New()
 	h.Write([]byte(m.guest().frame() + r.script))
 	for _, p := range r.parts {
 		script, err := readPart(p)
 		if err != nil {
-			return "", "", err
+			return "", err
 		}
 		h.Write([]byte(script))
 	}
-	qemu, err = qemuVersion()
-	return fmt.Sprintf("%x", h.Sum(nil)), qemu, err
+	return fmt.Sprintf("%x", h.Sum(nil)), nil
 }
 
 var qemuVersion = sync.OnceValues(func() (string, error) {
@@ -277,24 +275,17 @@ func (m machine) sign(sum string) error {
 	return os.WriteFile(m.signature(), []byte(sum+"\n"+qemu+"\n"+processor()+"\n"+m.guest().finished()+"\n"), 0o644)
 }
 
-// outdated says why the machine should be built again, or nothing. An older
-// niwa did not write down what it built a machine from.
+// outdated says why the machine should be built again, or nothing.
 func (m machine) outdated() string {
 	b, err := os.ReadFile(m.signature())
-	if err != nil {
+	if err != nil { // its build did not finish
 		return ""
 	}
-	sum, qemu, err := m.sources()
+	sum, err := m.sources()
 	if err != nil { // the machine of another tool
 		return ""
 	}
-	was := strings.Split(string(b), "\n")
-	switch {
-	case len(was) < 2:
-		return ""
-	case was[1] != qemu && len(was) < 4: // a newer niwa saves it again by itself
-		return "QEMU is another version, so its saved states do not load"
-	case was[0] != sum:
+	if was, _, _ := strings.Cut(string(b), "\n"); was != sum {
 		return "its script changed"
 	}
 	return ""
