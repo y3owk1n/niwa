@@ -126,7 +126,7 @@ func (m machine) start() error {
 	if m.running() {
 		return nil
 	}
-	return m.boot(m.screenOptions(), "5m", string(m))
+	return m.boot(m.guest().screenOptions(), "5m", string(m))
 }
 
 // boot starts what Lima calls instance, which is the name or a config to create it from.
@@ -142,16 +142,6 @@ func (m machine) bootUntil(stop context.Context, options, limit string, instance
 		err = m.limaQEMU(options, "start", "--timeout", limit, string(m))
 	}
 	return err
-}
-
-// linuxScreen replaces Lima's own graphics card, which has no id and one output.
-const linuxScreen = "-display vnc=127.0.0.1:0,to=99,password=on -device virtio-gpu-pci,id=gpu0,max_outputs=2 -device virtio-keyboard-pci -device virtio-tablet-pci"
-
-func (m machine) screenOptions() string {
-	if m.windows() {
-		return windowsScreen + windowsMouse
-	}
-	return linuxScreen
 }
 
 // discard stops the machine at once. Only saved states are kept, and a desktop

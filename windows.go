@@ -2,25 +2,33 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"time"
 	"unicode/utf16"
 )
 
-// windows reports whether the machine runs Windows. Its recipe is PowerShell.
-func (m machine) windows() bool {
-	_, err := fs.Stat(recipes, "machines/"+m.kind()+".ps1")
-	return err == nil
-}
+// windows is the guest of a machine that runs Windows.
+type windows struct{ m machine }
+
+func (w windows) recipeFile() string { return w.m.kind() + ".ps1" }
+
+func (w windows) memory() int { return 8 }
+
+func (w windows) finished() string { return "4" }
+
+func (w windows) screenOptions() string { return windowsScreen + windowsMouse }
 
 const windowsTemplate = `base: template:windows-11
 images: [{location: %q, arch: aarch64}]
@@ -40,19 +48,19 @@ const windowsInstall = windowsScreen + " -global qemu-xhci.msi=off -global qemu-
 
 // watchInstaller restarts an installer that hangs before it writes to the disk.
 // Some do, and the cause is unknown. A good one writes after about 15 seconds.
-func (m machine) watchInstaller() {
+func (w windows) watchInstaller() {
 	for range 10 {
 		for range 90 {
 			time.Sleep(time.Second)
-			if m.diskWritten() {
+			if w.diskWritten() {
 				return
 			}
 		}
-		q, err := m.qmp()
+		q, err := w.m.qmp()
 		if err != nil {
 			continue
 		}
-		say(string(m), "the installer hangs, starting it again")
+		say(string(w.m), "the installer hangs, starting it again")
 		_ = q.do("system_reset", nil)
 		for range 5 { // press any key to boot from CD
 			_ = q.press("enter")
@@ -62,8 +70,8 @@ func (m machine) watchInstaller() {
 	}
 }
 
-func (m machine) diskWritten() bool {
-	q, err := m.qmp()
+func (w windows) diskWritten() bool {
+	q, err := w.m.qmp()
 	if err != nil {
 		return false
 	}
@@ -104,20 +112,20 @@ const windowsMouse = " -device virtio-mouse-pci,addr=0x1c"
 // command opens a terminal window, which takes the focus from the app under test.
 const windowsSession = `call C:\niwa\env.cmd ssh-pkcs11-helper.exe & `
 
-// inWindowsSession makes ssh use the server that runs inside the desktop
+// session makes ssh use the server that runs inside the desktop
 // session. The connection goes through Lima's server, which has a known key. It
 // stays open for the next command, so its proxy must not hold on to the output of
 // this one, or whoever reads that waits forever.
-func (m machine) inWindowsSession() []string {
+func (w windows) session() []string {
 	return []string{
-		"-o", "ProxyCommand=ssh -F " + quote(filepath.Join(m.dir(), "ssh.config")) + " -W 127.0.0.1:2222 lima-" + string(m) + " 2>/dev/null",
-		"-o", `ControlPath="` + filepath.Join(m.dir(), "desktop.sock") + `"`, "-o", "ControlMaster=auto", "-o", "ControlPersist=yes", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR",
+		"-o", "ProxyCommand=ssh -F " + quote(filepath.Join(w.m.dir(), "ssh.config")) + " -W 127.0.0.1:2222 lima-" + string(w.m) + " 2>/dev/null",
+		"-o", `ControlPath="` + filepath.Join(w.m.dir(), "desktop.sock") + `"`, "-o", "ControlMaster=auto", "-o", "ControlPersist=yes", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR",
 	}
 }
 
-// closeDesktop ends the shared connection. After a reset, Windows does not know it any more.
-func (m machine) closeDesktop() {
-	_ = exec.Command("ssh", "-o", `ControlPath="`+filepath.Join(m.dir(), "desktop.sock")+`"`, "-O", "exit", string(m)).Run()
+// leaving ends the shared connection. After a reset, Windows does not know it any more.
+func (w windows) leaving() {
+	_ = exec.Command("ssh", "-o", `ControlPath="`+filepath.Join(w.m.dir(), "desktop.sock")+`"`, "-O", "exit", string(w.m)).Run()
 }
 
 var (
@@ -201,9 +209,9 @@ func jscriptString(s string) string {
 }
 
 // powershell runs a script in the desktop session.
-func (m machine) powershell(script string, out io.Writer) error {
+func (w windows) powershell(script string, out io.Writer) error {
 	var errs bytes.Buffer
-	if err := m.ssh(windowsSession+windowsScript, windowsInput("$ProgressPreference = 'SilentlyContinue'\n"+script), out, &errs, m.inWindowsSession()...); err != nil {
+	if err := w.m.ssh(windowsSession+windowsScript, windowsInput("$ProgressPreference = 'SilentlyContinue'\n"+script), out, &errs, w.session()...); err != nil {
 		return fmt.Errorf("powershell: %w\n%s", err, tail(errs.Bytes(), 5))
 	}
 	return nil
@@ -230,9 +238,9 @@ const windowsLayout = windowsForms + windowsPixels + `$x = $y = 0
 [void]$pixels::GetDpiForMonitor($pixels::MonitorFromPoint(0, 1), 0, [ref]$x, [ref]$y)
 [System.Windows.Forms.Screen]::AllScreens | Sort-Object Primary -Descending | ForEach-Object { $b = $_.Bounds; "$($b.X) $($b.Y) $($b.Width) $($b.Height) $($x / 96)" }`
 
-func (m machine) windowsScreen(monitor, w, h int, scale float64) error {
+func (w windows) resize(monitor, width, height int, scale float64) error {
 	var refused bytes.Buffer
-	if err := m.powershell(fmt.Sprintf("$monitor, $w, $h, $percent = %d, %d, %d, %.0f\n", monitor, w, h, scale*100)+windowsForms+windowsSize, &refused); err != nil {
+	if err := w.powershell(fmt.Sprintf("$monitor, $w, $h, $percent = %d, %d, %d, %.0f\n", monitor, width, height, scale*100)+windowsForms+windowsSize, &refused); err != nil {
 		return err
 	}
 	if refused.Len() > 0 {
@@ -346,14 +354,14 @@ $screens = @([System.Windows.Forms.Screen]::AllScreens | Sort-Object Primary -De
 if ($screens.Count -lt $monitor) { throw "monitor $monitor is off" }
 [Niwa]::Set($screens[$monitor - 1].DeviceName, $w, $h, $percent)`
 
-// windowsMonitors turns the second monitor on or off, and waits for Windows to
+// setMonitors turns the second monitor on or off, and waits for Windows to
 // do it. One script does both, because PowerShell takes a second to start.
-func (m machine) windowsMonitors(count string) error {
+func (w windows) setMonitors(count string) error {
 	mode := "/internal"
 	if count == "2" {
 		mode = "/extend"
 	}
-	return m.powershell(windowsForms+"DisplaySwitch.exe "+mode+`
+	return w.powershell(windowsForms+"DisplaySwitch.exe "+mode+`
 foreach ($i in 1..100) {
   if ([System.Windows.Forms.SystemInformation]::MonitorCount -eq `+count+`) { exit 0 }
   Start-Sleep -Milliseconds 100
@@ -367,17 +375,17 @@ const edge = `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`
 // openEdgeOnce uses up the welcome tab that covers the first page. Edge has no
 // policy against it. The window is closed with a key, because Edge opens the old
 // tabs again after a kill.
-func (m machine) openEdgeOnce() error {
-	if err := m.app([]string{edge, "--no-first-run", "about:blank"}); err != nil {
+func (w windows) openEdgeOnce() error {
+	if err := w.app([]string{edge, "--no-first-run", "about:blank"}); err != nil {
 		return err
 	}
 	time.Sleep(15 * time.Second)
-	if err := m.key("alt+f4"); err != nil {
+	if err := w.m.key("alt+f4"); err != nil {
 		return err
 	}
 	time.Sleep(3 * time.Second)
 	// What stays in the background would open the next window without focus.
-	_ = m.ssh("taskkill /f /im msedge.exe", nil, io.Discard, io.Discard)
+	_ = w.m.ssh("taskkill /f /im msedge.exe", nil, io.Discard, io.Discard)
 	return nil
 }
 
@@ -394,9 +402,9 @@ func windowsInput(script string) io.Reader {
 	return strings.NewReader(script + "\n#end\n")
 }
 
-func (m machine) asAdmin(what, script string) error {
+func (w windows) asAdmin(what, script string) error {
 	var errs bytes.Buffer
-	if err := m.ssh(windowsScript, windowsInput(script), io.Discard, &errs); err != nil {
+	if err := w.m.ssh(windowsScript, windowsInput(script), io.Discard, &errs); err != nil {
 		return fmt.Errorf("%s: %w\n%s", what, err, tail(errs.Bytes(), 5))
 	}
 	return nil
@@ -404,8 +412,8 @@ func (m machine) asAdmin(what, script string) error {
 
 // hidePointer has the graphics cards draw the pointer, as on Linux. Windows would draw it
 // into the screen, over the text that a check reads.
-func (m machine) hidePointer() error {
-	return m.asAdmin("move the pointer to the graphics card", windowsPointer)
+func (w windows) hidePointer() error {
+	return w.asAdmin("move the pointer to the graphics card", windowsPointer)
 }
 
 const windowsPointer = `$ProgressPreference = 'SilentlyContinue'
@@ -418,11 +426,11 @@ foreach ($card in Get-PnpDevice -Class Display -Status OK) {
 }
 Start-Sleep 3`
 
-// quietWindows turns off what Windows does by itself, and waits until it is quiet. A reset
+// quiet turns off what Windows does by itself, and waits until it is quiet. A reset
 // sets the clock forward, and every job that was due since the save would start at once.
 // Some jobs belong to the SYSTEM account, so a job of that account turns them off.
-func (m machine) quietWindows() error {
-	return m.asAdmin("turn off the jobs of Windows", windowsQuiet)
+func (w windows) quiet() error {
+	return w.asAdmin("turn off the jobs of Windows", windowsQuiet)
 }
 
 const windowsQuiet = `$ProgressPreference = $WarningPreference = 'SilentlyContinue'
@@ -482,9 +490,9 @@ Start-Sleep 15
 exit 0`
 
 // placePointer puts the pointer on a pixel of the second monitor, and returns its scale.
-func (m machine) placePointer(x, y int) (scale float64, err error) {
+func (w windows) placePointer(x, y int) (scale float64, err error) {
 	var out bytes.Buffer
-	if err := m.powershell(fmt.Sprintf(windowsPlace, x, y), &out); err != nil {
+	if err := w.powershell(fmt.Sprintf(windowsPlace, x, y), &out); err != nil {
 		return 0, err
 	}
 	_, err = fmt.Sscan(out.String(), &scale)
@@ -500,3 +508,158 @@ $x, $y = ($s.Bounds.X + %d), ($s.Bounds.Y + %d)
 [void]$pixels::SetCursorPos($x, $y)
 [void]$pixels::GetDpiForMonitor($pixels::MonitorFromPoint(([long]$y -shl 32) + $x, 2), 0, [ref]$x, [ref]$y)
 $x / 96`
+
+func (w windows) plan(r *recipe) (p plan, err error) {
+	if r.image, err = filepath.Abs(os.Getenv("NIWA_WINDOWS_ISO")); err != nil {
+		return p, err
+	}
+	if i, err := os.Stat(r.image); err != nil || i.IsDir() {
+		return p, errors.New("set NIWA_WINDOWS_ISO to the path of the Windows installer, see " + docs + "windows.md")
+	}
+	if runtime.GOARCH != "arm64" {
+		return p, errors.New("the windows machine is Windows for ARM, and this computer has an x86-64 processor, so niwa cannot run it yet")
+	}
+	return plan{
+		config: fmt.Sprintf(windowsTemplate, r.image), options: windowsInstall, limit: "60m",
+		step: "installing Windows", download: "its drivers", watch: w.watchInstaller,
+	}, nil
+}
+
+func (w windows) setUp(script string, log io.Writer) error {
+	return w.m.ssh(windowsScript, windowsInput(script), log, log)
+}
+
+func (w windows) desktopUp() error {
+	if err := w.m.waitFor(3*time.Minute, windowsSession+"tasklist | findstr explorer.exe", w.session()...); err != nil {
+		return err
+	}
+	time.Sleep(15 * time.Second)
+	return nil
+}
+
+func (w windows) settle() error {
+	return errors.Join(w.hidePointer(), w.setMonitors("1"), w.openEdgeOnce(), w.quiet())
+}
+
+func (w windows) received() (int64, bool) { return 0, false }
+
+func (w windows) loading(<-chan struct{}) {}
+
+func (w windows) clock(now time.Time, _ string) string {
+	return now.UTC().Format("date 01-02-2006 && time 15:04:05")
+}
+
+func (w windows) command(args []string) (script string, ssh []string, err error) {
+	script, err = windowsCommand(args)
+	return script, w.session(), err
+}
+
+func (w windows) shell() (script string, ssh []string) {
+	return windowsSession + "powershell -NoLogo", w.session()
+}
+
+func (w windows) clipboard() error {
+	return w.powershell(`[Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
+$text = Get-Clipboard -Raw
+if ($null -eq $text) { [Console]::Error.WriteLine("the clipboard has no text"); exit 1 }
+[Console]::Out.Write($text)`, os.Stdout)
+}
+
+func (w windows) setClipboard(text string) error {
+	return w.powershell(`Set-Clipboard -Value ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String("`+base64.StdEncoding.EncodeToString([]byte(text))+`")))`, io.Discard)
+}
+
+func (w windows) program(command string) []string { return words(command) }
+
+func (w windows) script(text string) ([]string, io.Reader) {
+	return []string{"powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", readScript}, windowsInput(anyText(text))
+}
+
+func (w windows) folder(tool string) string { return `C:\opt\` + tool }
+
+func (w windows) unpack(folder string, names []string) string {
+	script := `(mkdir "` + folder + `"`
+	for _, n := range names {
+		script += fmt.Sprintf(` & rmdir /s /q "%[1]s\%[2]s" & del /q "%[1]s\%[2]s"`, folder, n)
+	}
+	return script + `) 2>nul & tar -xf - -C "` + folder + `"`
+}
+
+func (w windows) app(args []string) error { return w.launch(args, "") }
+
+func (w windows) launch(args []string, log string) error {
+	command, script, err := windowsApp(args, log)
+	if err != nil {
+		return err
+	}
+	return w.m.ssh(command, strings.NewReader(script), os.Stdout, os.Stderr, w.session()...)
+}
+
+func (w windows) exitCode() string {
+	return `for /f %i in (C:\niwa\app-id) do @type C:\niwa\app-exit-%i`
+}
+
+func (w windows) logSince(stop context.Context, id string, n int, ssh ...string) (now string, from int, more []byte, err error) {
+	var out bytes.Buffer
+	err = w.m.sshUntil(stop, `(type C:\niwa\app-id || echo() & echo 0& for /f "delims=" %f in (C:\niwa\app-log) do @type "%f"`, nil, &out, io.Discard, ssh...)
+	if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && exit.ExitCode() != 255 { // no app started yet, and 255 is of SSH
+		err = nil
+	}
+	now, from, more = cutLog(out.Bytes())
+	if now == id && len(more) >= n { // cmd can only print the whole log
+		return now, n, more[n:], err
+	}
+	return now, from, more, err
+}
+
+func (w windows) quit(program string) error {
+	if filepath.Ext(program) == "" {
+		program += ".exe"
+	}
+	if err := w.m.on(); err != nil {
+		return err
+	}
+	_ = w.m.ssh(`taskkill /f /im "`+program+`"`, nil, io.Discard, io.Discard) // it can be gone already
+	return w.m.waitFor(20*time.Second, `tasklist /fo csv /nh /fi "imagename eq `+program+`" | find "," > nul && exit 1 || exit 0`)
+}
+
+func (w windows) pages() string { return "/C:/opt/" }
+
+func (w windows) missing(path string) (file, script string) {
+	file = strings.ReplaceAll(strings.TrimPrefix(path, "/"), "/", `\`)
+	return file, `if not exist "` + file + `" exit 1`
+}
+
+func (w windows) browse(address string, monitor int) error {
+	args := []string{edge, "--no-first-run", "--start-maximized"}
+	if all := w.m.layout(); monitor > 0 && monitor <= len(all) { // it goes where its last window was
+		at := all[monitor-1] // Edge counts in units of the first monitor's scale
+		args = append(args, fmt.Sprintf("--window-position=%.0f,%.0f", at.X/at.First, at.Y/at.First))
+	}
+	return w.launch(append(args, address), "nul")
+}
+
+func (w windows) card(monitor int) (device string, head int) {
+	return fmt.Sprintf("gpu%d", monitor-1), 0
+}
+
+func (w windows) layout() ([]box, error) {
+	var out bytes.Buffer
+	err := w.powershell(windowsLayout, &out)
+	return boxes(out.String()), err
+}
+
+// aim uses the tablet on the main monitor, and the mouse on the second one.
+func (w windows) aim(to *pointer, monitor int, p picture) error {
+	if w.m.off(monitor, p) {
+		return w.m.offError(monitor)
+	}
+	to.choose = true
+	if monitor == 2 {
+		to.place = w.placePointer
+	}
+	return nil
+}
+
+// viewed has the tablet move the pointer. A viewer sends places, which the mouse cannot take.
+func (w windows) viewed(q *qmp) error { return q.use(true) }

@@ -40,7 +40,7 @@ func (r *room) share(need int, own []string) error {
 	last := map[machine]time.Time{}
 	for _, m := range names {
 		last[m] = m.lastUse()
-		r.size -= m.memory()
+		r.size -= m.guest().memory()
 	}
 	slices.SortFunc(names, func(a, b machine) int { return last[a].Compare(last[b]) })
 	var stay []string
@@ -48,7 +48,7 @@ func (r *room) share(need int, own []string) error {
 		if unlock, err := m.tryLock(); err == nil {
 			if need > r.size && time.Since(last[m]) > idle && m.discard() == nil {
 				say(string(m), "turned off to free its memory, nobody used it for an hour")
-				r.size += m.memory()
+				r.size += m.guest().memory()
 				unlock()
 				continue
 			}

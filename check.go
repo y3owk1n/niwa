@@ -190,8 +190,8 @@ func check(args []string, o options) error {
 	room, total, most := newRoom(), 0, 0
 	var mine []string
 	for _, name := range machines {
-		total += machine(name).memory()
-		most += machine(name).memory() * min(o.jobs, o.times*len(due[name]))
+		total += machine(name).guest().memory()
+		most += machine(name).guest().memory() * min(o.jobs, o.times*len(due[name]))
 		mine = append(mine, string(own(name)))
 	}
 	if err := room.share(most, mine); err != nil {
@@ -309,7 +309,7 @@ func check(args []string, o options) error {
 	}
 	for _, name := range machines {
 		wg.Go(func() {
-			gb := machine(name).memory()
+			gb := machine(name).guest().memory()
 			defer room.enter(gb)()
 			if stop.Err() != nil {
 				return

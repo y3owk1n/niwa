@@ -15,16 +15,6 @@ import (
 //go:embed machines
 var recipes embed.FS
 
-const template = `%s
-vmType: qemu
-plain: true
-cpus: 4
-memory: 4GiB
-disk: 32GiB
-user: {name: lab, home: /home/lab}
-video: {display: none}
-`
-
 type recipe struct {
 	image   string
 	parts   []string
@@ -74,11 +64,7 @@ func header(script, name string) string {
 }
 
 func (m machine) recipe() (r recipe, err error) {
-	file := m.kind() + ".sh"
-	if m.windows() {
-		file = m.kind() + ".ps1"
-	}
-	b, err := readRecipe(file)
+	b, err := readRecipe(m.guest().recipeFile())
 	if errors.Is(err, fs.ErrNotExist) {
 		names, _ := completeMachines()
 		if near := closest(string(m), names); near != "" {
@@ -98,14 +84,6 @@ func (m machine) recipe() (r recipe, err error) {
 	}
 	r.parts, r.desktop = strings.Fields(header(r.script, "parts")), header(r.script, "desktop") == "yes"
 	return r, nil
-}
-
-// memory is what the machine takes, in GB. The templates say the same.
-func (m machine) memory() int {
-	if m.windows() {
-		return 8
-	}
-	return 4
 }
 
 // recipeFiles lists the recipes of niwa, then those of the tool.

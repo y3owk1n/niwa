@@ -180,7 +180,7 @@ func (t *tool) holding(m machine, unlock func(), keep *bool) func() {
 // hasRoom tells whether a copy of the machine fits in the memory next to all that runs.
 func hasRoom(m machine) bool {
 	r := newRoom()
-	return r.share(m.memory(), nil) == nil && r.size >= m.memory()
+	return r.share(m.guest().memory(), nil) == nil && r.size >= m.guest().memory()
 }
 
 // copyFor makes the project's copy. A busy machine keeps its lock, so this waits until
