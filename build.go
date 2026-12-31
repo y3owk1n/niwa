@@ -82,8 +82,6 @@ func (m machine) bringBack() (back bool, err error) {
 	return true, os.Rename(m.aside(), m.dir())
 }
 
-// build makes the machine and saves it, booted, as "base". A finished machine in
-// its place is set aside.
 func (m machine) build(until context.Context, replace bool) error {
 	r, err := m.recipe()
 	if err != nil {
@@ -97,15 +95,59 @@ func (m machine) build(until context.Context, replace bool) error {
 		return err
 	}
 	if replace {
-		if err := m.setAside(); err != nil {
-			return err
-		}
+		err = m.setAside()
 	} else if m.exists() {
 		say(string(m), "its last build did not finish, building it again")
-		if err := m.delete(); err != nil {
-			return err
-		}
+		err = m.delete()
 	}
+	if err != nil {
+		return err
+	}
+	b := building{m: m, recipe: r, scripts: r.parts}
+	if regexp.MustCompile(`(?m)^[^#\n]`).MatchString(r.script) { // fedora is only its parts
+		b.scripts = append(slices.Clone(r.parts), "")
+	}
+	if err := b.boot(until, how); err != nil {
+		return err
+	}
+	if err := b.setUp(); err != nil {
+		return err
+	}
+	if err := m.lima("stop", string(m)); err != nil {
+		return err
+	}
+	if err := m.lima("snapshot", "create", string(m), "--tag", "built"); err != nil {
+		return err
+	}
+	last := b.number() + " "
+	if !toErr.live {
+		say(string(m), "%ssaving it", last)
+	}
+	if err := m.finish(r, last); err != nil {
+		return err
+	}
+	sum, _, err := m.sources()
+	if err != nil {
+		return err
+	}
+	return m.sign(sum)
+}
+
+// building is one build of a machine. It counts its steps, which are the first boot, each
+// script, and the save.
+type building struct {
+	m machine
+	recipe
+	scripts []string // the parts, and "" for the script of the recipe itself
+	step    int
+}
+
+func (b *building) number() string {
+	b.step++
+	return fmt.Sprintf("%d/%d", b.step, len(b.scripts)+2)
+}
+
+func (b *building) boot(until context.Context, how plan) error {
 	f, err := os.CreateTemp("", "niwa-*.yaml")
 	if err != nil {
 		return err
@@ -118,76 +160,45 @@ func (m machine) build(until context.Context, replace bool) error {
 	if how.watch != nil {
 		go how.watch()
 	}
-	parts := slices.Clone(r.parts)
-	if regexp.MustCompile(`(?m)^[^#\n]`).MatchString(r.script) { // fedora is only its parts
-		parts = append(parts, "")
-	}
-	step, steps := 0, len(parts)+2 // it also starts, and saves
-	number := func() string { step++; return fmt.Sprintf("%d/%d", step, steps) }
-	stop := m.progress(number(), how.step, how.download)
-	err = m.firstBoot(until, how.options, how.limit, f.Name())
-	stop()
-	if err != nil {
-		return err
-	}
-	var packages *cache
-	keep := func() {
-		if packages == nil {
-			return
-		}
-		if err := packages.keep(); err != nil { // the machine is fine without
-			say(string(m), "could not keep its packages for the next build: %v", err)
-		}
-		packages = nil
-	}
-	defer keep() // also when a script fails, because it will run again
-	for _, p := range parts {
-		name, script := string(m), r.script
+	defer b.m.progress(b.number(), how.step, how.download)()
+	return b.m.firstBoot(until, how.options, how.limit, f.Name())
+}
+
+func (b *building) setUp() error {
+	keep := func() {}
+	defer func() { keep() }() // also when a script fails, because it will run again
+	for _, p := range b.scripts {
+		name, what, script := p, "setting up "+p, b.script
 		if p != "" {
-			b, err := readRecipe("parts/" + p + ".sh")
-			if err != nil {
+			var err error
+			if script, err = readPart(p); err != nil {
 				return err
 			}
-			name, script = p, string(b)
-		}
-		what := "setting up " + name
-		if p == "" && slices.Contains(r.parts, name) {
+		} else if name = string(b.m); slices.Contains(b.parts, name) {
 			what = "setting up the rest of " + name
+		} else {
+			what = "setting up " + name
 		}
 		var log bytes.Buffer
-		stop := m.progress(number(), what, "")
-		err := m.guest().setUp(script, &log)
+		stop := b.m.progress(b.number(), what, "")
+		err := b.m.guest().setUp(script, &log)
 		stop()
 		if err != nil {
-			return fmt.Errorf("%s failed in %s: %w\n%s", m, name, err, tail(log.Bytes(), 20))
+			return fmt.Errorf("%s failed in %s: %w\n%s", b.m, name, err, tail(log.Bytes(), 20))
 		}
 		if folder := header(script, "cache"); folder != "" {
-			c := m.cache(r.image, folder)
-			if err := c.fill(); err != nil {
+			packages := b.m.cache(b.image, folder)
+			if err := packages.fill(); err != nil {
 				return err
 			}
-			packages = &c
+			keep = func() {
+				if err := packages.keep(); err != nil { // the machine is fine without
+					say(string(b.m), "could not keep its packages for the next build: %v", err)
+				}
+			}
 		}
 	}
-	keep()
-	if err := m.lima("stop", string(m)); err != nil {
-		return err
-	}
-	if err := m.lima("snapshot", "create", string(m), "--tag", "built"); err != nil {
-		return err
-	}
-	last := number() + " "
-	if !toErr.live {
-		say(string(m), "%ssaving it", last)
-	}
-	if err := m.finish(r, last); err != nil {
-		return err
-	}
-	sum, _, err := m.sources()
-	if err != nil {
-		return err
-	}
-	return m.sign(sum)
+	return nil
 }
 
 // finish boots a machine from its built disk, and saves it as "base".
@@ -221,11 +232,11 @@ func (m machine) sources() (sum, qemu string, err error) {
 	h := sha256.New()
 	h.Write([]byte(template + windowsTemplate + strings.TrimSuffix(m.guest().screenOptions(), windowsMouse) + r.script))
 	for _, p := range r.parts {
-		b, err := readRecipe("parts/" + p + ".sh")
+		script, err := readPart(p)
 		if err != nil {
 			return "", "", err
 		}
-		h.Write(b)
+		h.Write([]byte(script))
 	}
 	qemu, err = qemuVersion()
 	return fmt.Sprintf("%x", h.Sum(nil)), qemu, err

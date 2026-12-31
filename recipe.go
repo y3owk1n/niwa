@@ -52,6 +52,11 @@ func readRecipe(name string) ([]byte, error) {
 	return own, ownErr
 }
 
+func readPart(name string) (string, error) {
+	b, err := readRecipe("parts/" + name + ".sh")
+	return string(b), err
+}
+
 // imageAMD64 is the header of the image for x86-64, where the other one does not fit.
 const imageAMD64 = "image-amd64"
 
