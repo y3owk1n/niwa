@@ -9,6 +9,7 @@ require (
 	github.com/spf13/cobra v1.10.2
 	github.com/y3owk1n/yomi v0.1.8
 	golang.org/x/image v0.49.0
+	golang.org/x/term v0.49.0
 )
 
 require (

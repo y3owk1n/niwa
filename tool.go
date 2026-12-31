@@ -1,10 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -118,7 +120,7 @@ func initTool() error {
 		}
 		fmt.Println(f.path)
 	}
-	fmt.Fprintln(os.Stderr, "run the check with: niwa check")
+	say("", "run the check with: niwa check")
 	return nil
 }
 
@@ -206,7 +208,8 @@ func (t *tool) copyIn(m machine, paths []string) error {
 func (m machine) unpack(files []string, script string) error {
 	tar := exec.Command("tar", append([]string{"--no-xattrs", "-cf", "-"}, files...)...)
 	tar.Env = append(os.Environ(), "COPYFILE_DISABLE=1")
-	tar.Stderr = os.Stderr
+	var tarSaid, said bytes.Buffer
+	tar.Stderr = &tarSaid
 	out, err := tar.StdoutPipe()
 	if err != nil {
 		return err
@@ -214,8 +217,11 @@ func (m machine) unpack(files []string, script string) error {
 	if err := tar.Start(); err != nil {
 		return err
 	}
-	err = m.ssh(script, out, os.Stderr, os.Stderr)
-	return errors.Join(err, tar.Wait())
+	err = m.ssh(script, out, io.Discard, &said)
+	if err = errors.Join(err, tar.Wait()); err != nil {
+		err = fmt.Errorf("%w\n%s%s", err, tarSaid.String(), said.String())
+	}
+	return err
 }
 
 var errStopped = errors.New("stopped by ctrl+c")
@@ -277,7 +283,9 @@ func (t *tool) prepare(stop context.Context, m machine) (tag string, err error) 
 	if err != nil || slices.Contains(tags, tag) {
 		return tag, err
 	}
-	fmt.Fprintf(os.Stderr, "%s: running %s\n", m, t.Prepare)
+	say(string(m), "running %s", t.Prepare)
+	_, done := m.busy("running " + t.Prepare)
+	defer done()
 	if err := t.fresh(m, "base"); err != nil {
 		return "", err
 	}
@@ -312,6 +320,8 @@ func up(m machine) error {
 	}
 	stop, done := untilStopped()
 	defer done()
+	_, ended := m.busy("resetting it and copying the tool in")
+	defer ended()
 	tag, err := t.prepare(stop, m)
 	if err != nil {
 		return err
@@ -319,6 +329,7 @@ func up(m machine) error {
 	if err := t.fresh(m, tag); err != nil {
 		return err
 	}
+	ended()
 	fmt.Println(m)
 	return nil
 }
@@ -363,7 +374,7 @@ func (r *room) share(need int, own []string) error {
 	for _, m := range names {
 		if unlock, err := m.tryLock(); err == nil {
 			if need > r.size && time.Since(last[m]) > idle && m.discard() == nil {
-				fmt.Fprintf(os.Stderr, "%s: turned off to free its memory, nobody used it for an hour\n", m)
+				say(string(m), "turned off to free its memory, nobody used it for an hour")
 				r.size += m.memory()
 				unlock()
 				continue
@@ -373,7 +384,7 @@ func (r *room) share(need int, own []string) error {
 		stay = append(stay, string(m))
 	}
 	if len(own) > 1 && len(stay) > 0 && need > r.size {
-		fmt.Fprintf(os.Stderr, "fewer machines run at the same time, because these are on too: %s\n", strings.Join(stay, ", "))
+		say("", "fewer machines run at the same time, because these are on too: %s", strings.Join(stay, ", "))
 	}
 	return nil
 }
@@ -470,7 +481,7 @@ func check(args []string, times, jobs int, again bool) error {
 	}
 	for _, name := range machines {
 		if why := machine(name).outdated(); why != "" {
-			fmt.Fprintf(os.Stderr, "%s: %s, run: %s\n", name, why, machine(name).rebuild())
+			say(name, "%s, run: %s", why, machine(name).rebuild())
 		}
 	}
 	if err := t.build(); err != nil {
@@ -478,7 +489,7 @@ func check(args []string, times, jobs int, again bool) error {
 	}
 	var wg sync.WaitGroup
 	var mu sync.Mutex
-	failed := 0
+	failed, begin := 0, time.Now()
 	verdicts := map[[2]string][]string{} // of a machine and a check
 	room, total, most := newRoom(), 0, 0
 	var mine []string
@@ -493,14 +504,35 @@ func check(args []string, times, jobs int, again bool) error {
 	crowded := len(machines) > 3 || total > room.size
 	stop, done := untilStopped()
 	defer done()
+	runs := 0
+	for _, checks := range due {
+		runs += len(checks) * times
+	}
+	tally := func(s style) string { // needs mu
+		n := map[string]int{}
+		for _, all := range verdicts {
+			for _, v := range all {
+				n[v]++
+			}
+		}
+		var parts []string
+		for _, p := range [][3]string{{"FAIL", "failed", red}, {"PASS", "passed", green}, {"SKIP", "skipped", yellow}} {
+			if n[p[0]] > 0 {
+				parts = append(parts, s.paint(p[2], fmt.Sprintf("%d %s", n[p[0]], p[1])))
+			}
+		}
+		return strings.Join(parts, ", ")
+	}
+	bar, end := busy("", fmt.Sprintf("%d checks", runs))
+	defer end()
 	var saving sync.Mutex // the same check can fail on two copies at once
 	// one runs a check, and tells whether it failed.
 	one := func(m machine, tag string, broken error, name, c string, start time.Time) bool {
-		if broken == nil {
-			mu.Lock()
-			fmt.Fprintf(os.Stderr, "RUN   %-16s %s\n", name, c)
-			mu.Unlock()
+		if broken == nil && !toErr.live {
+			say("", "RUN   %-16s %s", name, c)
 		}
+		_, done := busy(string(m)+" "+c, fmt.Sprintf("%-16s %-18s", name, c))
+		defer done()
 		err, out, skip, ran := broken, "", false, false
 		if err == nil {
 			err = t.fresh(m, tag)
@@ -545,10 +577,13 @@ func check(args []string, times, jobs int, again bool) error {
 			out = strings.TrimSpace(out + "\n" + err.Error())
 		}
 		verdicts[key] = append(verdicts[key], verdict)
-		fmt.Printf("%s  %-16s %-18s %5.1fs\n", verdict, name, c, time.Since(start).Seconds())
+		done()
+		line := fmt.Sprintf("%s  %-16s %-18s %s\n", painted(verdict), name, c, toOut.paint(dim, fmt.Sprintf("%5.1fs", time.Since(start).Seconds())))
 		if verdict != "PASS" && out != "" {
-			fmt.Println("      " + strings.ReplaceAll(out, "\n", "\n      "))
+			line += "      " + strings.ReplaceAll(out, "\n", "\n      ") + "\n"
 		}
+		write(os.Stdout, line)
+		bar.says(tally(style{}))
 		return err != nil
 	}
 	for _, name := range machines {
@@ -593,7 +628,7 @@ func check(args []string, times, jobs int, again bool) error {
 					extra, drop, err := t.jobCopy(m, number)
 					if err != nil {
 						leave()
-						fmt.Fprintf(os.Stderr, "%s: its checks run one after another, no copy for them: %v\n", name, err)
+						say(name, "its checks run one after another, no copy for them: %v", err)
 						number = jobs
 						break
 					}
@@ -613,16 +648,24 @@ func check(args []string, times, jobs int, again bool) error {
 		})
 	}
 	wg.Wait()
+	end()
 	if len(machines) > 1 || times > 1 {
 		summary(machines, names, verdicts)
 	}
 	if stop.Err() != nil {
 		return fmt.Errorf("%w, %d failed before that", errStopped, failed)
 	}
+	result := fmt.Sprintf("%s in %s", tally(toErr), elapsed(time.Since(begin)))
 	if failed > 0 {
-		return fmt.Errorf("%d failed", failed)
+		return errors.New(result)
 	}
+	say("", "%s", result)
 	return nil
+}
+
+// painted gives a result its colour. The text keeps its width.
+func painted(verdict string) string {
+	return toOut.paint(map[string]string{"PASS": green, "FAIL": red, "SKIP": yellow}[verdict], verdict)
 }
 
 // summary prints a table with a row for each machine and a column for each check. A

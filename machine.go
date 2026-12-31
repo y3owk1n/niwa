@@ -400,7 +400,7 @@ func (m machine) build(replace bool) error {
 			return err
 		}
 	} else if m.exists() {
-		fmt.Fprintf(os.Stderr, "%s: its last build did not finish, building it again\n", m)
+		say(string(m), "its last build did not finish, building it again")
 		if err := m.delete(); err != nil {
 			return err
 		}
@@ -414,11 +414,10 @@ func (m machine) build(replace bool) error {
 	if err := errors.Join(err, f.Close()); err != nil {
 		return err
 	}
-	fmt.Fprintf(os.Stderr, "%s: starting %s\n", m, r.image)
 	if m.windows() {
 		go m.watchInstaller()
 	}
-	stop := m.progress("starting")
+	stop := m.progress("starting " + r.image)
 	err = m.boot(options, limit, "--name", string(m), f.Name())
 	stop()
 	if err != nil {
@@ -430,7 +429,7 @@ func (m machine) build(replace bool) error {
 			return
 		}
 		if err := packages.keep(); err != nil { // the machine is fine without
-			fmt.Fprintf(os.Stderr, "%s: could not keep its packages for the next build: %v\n", m, err)
+			say(string(m), "could not keep its packages for the next build: %v", err)
 		}
 		packages = nil
 	}
@@ -444,7 +443,6 @@ func (m machine) build(replace bool) error {
 			}
 			name, script = p, string(b)
 		}
-		fmt.Fprintf(os.Stderr, "%s: setting up %s\n", m, name)
 		var log bytes.Buffer
 		stop := m.progress("setting up " + name)
 		var in io.Reader = strings.NewReader(script)
@@ -502,6 +500,8 @@ func (m machine) finished() string {
 
 // finish boots a machine from its built disk, and saves it as "base".
 func (m machine) finish(r recipe) error {
+	_, done := m.busy("waiting until it is quiet, to save it")
+	defer done()
 	if err := m.start(); err != nil {
 		return err
 	}
@@ -525,12 +525,23 @@ func (m machine) finish(r recipe) error {
 	return m.save("base")
 }
 
-// progress says every half minute that a step still runs, and how much the machine
-// received. A slow server can take many minutes.
+func (m machine) busy(what string) (w *wait, done func()) {
+	return busy(string(m), string(m)+": "+what)
+}
+
+// progress says that a step runs, and how much the machine received. A slow server can take
+// many minutes. Without a terminal it says so again every half minute.
 func (m machine) progress(step string) (stop func()) {
+	every := 30 * time.Second
+	if toErr.live {
+		every = 3 * time.Second
+	} else {
+		say(string(m), "%s", step)
+	}
+	w, end := m.busy(step)
 	done, start := make(chan struct{}), time.Now()
 	go func() {
-		tick := time.NewTicker(30 * time.Second)
+		tick := time.NewTicker(every)
 		defer tick.Stop()
 		last, known := m.received()
 		for {
@@ -539,17 +550,26 @@ func (m machine) progress(step string) (stop func()) {
 				return
 			case <-tick.C:
 			}
-			line := fmt.Sprintf("%s: still %s after %s", m, step, time.Since(start).Round(time.Second))
+			note := ""
 			if now, ok := m.received(); ok && known {
-				line += fmt.Sprintf(", received %.1f MB in the last 30 seconds", float64(now-last)/1e6)
+				note = fmt.Sprintf("received %.1f MB in the last %s", float64(now-last)/1e6, every)
+				if toErr.live {
+					note = fmt.Sprintf("%.1f MB/s", float64(now-last)/1e6/every.Seconds())
+				}
 				last = now
 			} else if n := downloading(); n > 0 {
-				line += fmt.Sprintf(", downloaded %.0f MB so far", float64(n)/1e6)
+				note = fmt.Sprintf("downloaded %.0f MB so far", float64(n)/1e6)
 			}
-			fmt.Fprintln(os.Stderr, line)
+			if w.says(note); toErr.live {
+				continue
+			}
+			if note != "" {
+				note = ", " + note
+			}
+			say(string(m), "still %s after %s%s", step, time.Since(start).Round(time.Second), note)
 		}
 	}()
-	return func() { close(done) }
+	return func() { close(done); end() }
 }
 
 // limaDownloads is the folder where Lima keeps the images that it downloads.
@@ -676,7 +696,7 @@ func (m machine) ready() error {
 	if err != nil || saved && was[1] == qemu && was[2] == processor() && was[3] == m.finished() {
 		return err
 	}
-	fmt.Fprintf(os.Stderr, "%s: its saved states are from another niwa, QEMU, or processor, saving it again\n", m)
+	say(string(m), "its saved states are from another niwa, QEMU, or processor, saving it again")
 	r, err := m.recipe()
 	if err != nil {
 		return err
@@ -837,7 +857,7 @@ var errBusy = errors.New("another niwa uses it")
 func (m machine) lock() (unlock func(), err error) {
 	free, err := m.tryLock()
 	if errors.Is(err, errBusy) {
-		fmt.Fprintf(os.Stderr, "%s: waiting for another niwa to finish with it\n", m)
+		say(string(m), "waiting for another niwa to finish with it")
 		free, err = m.flock(syscall.LOCK_EX)
 	}
 	if err != nil {
@@ -849,7 +869,7 @@ func (m machine) lock() (unlock func(), err error) {
 		return nil, err
 	}
 	if back {
-		fmt.Fprintf(os.Stderr, "%s: its last build was cut off, so the machine from before is back\n", m)
+		say(string(m), "its last build was cut off, so the machine from before is back")
 	}
 	m.used()
 	return func() { m.used(); free() }, nil
@@ -1026,7 +1046,7 @@ func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + 
 func (m machine) run(args []string) error {
 	err := m.inDesktop(args, os.Stdin, os.Stdout, os.Stderr)
 	if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && exit.ExitCode() == 255 { // SSH's own code too
-		fmt.Fprintf(os.Stderr, "niwa: exit code 255, so the connection to %s broke or the command ended with it\n", m)
+		say("niwa", "exit code 255, so the connection to %s broke or the command ended with it", m)
 	}
 	return err
 }
@@ -1175,7 +1195,7 @@ func (m machine) follow() error {
 			continue
 		}
 		if id != "" && (now != id || from < n) {
-			fmt.Fprintf(os.Stderr, "%s: a new app\n", m)
+			say(string(m), "a new app")
 		}
 		id, n = now, from+len(more)
 		if _, err := os.Stdout.Write(more); err != nil {
@@ -1280,7 +1300,7 @@ func listRecipes() error {
 			return err
 		}
 		first, _, _ := strings.Cut(string(b), "\n")
-		fmt.Printf("%-16s %s\n", recipeName(f), strings.TrimPrefix(first, "# "))
+		fmt.Printf("%s %s\n", toOut.paint(bold, fmt.Sprintf("%-16s", recipeName(f))), strings.TrimPrefix(first, "# "))
 	}
 	return nil
 }
@@ -1309,6 +1329,9 @@ func listMachines() error {
 		return err
 	}
 	old := 0
+	if toOut.live && len(names) > 0 {
+		fmt.Println(toOut.paint(dim, fmt.Sprintf("%-16s %-8s %8s", "NAME", "STATE", "DISK")))
+	}
 	for _, m := range names {
 		note, building := m.outdated(), false
 		if done, err := m.built(); err == nil && !done {
@@ -1332,10 +1355,15 @@ func listMachines() error {
 		} else if k := m.kind(); k != string(m) {
 			note = "  copy of " + k + note
 		}
-		fmt.Printf("%-16s %-8s %5.1f GB%s\n", m, state[m], float64(diskUse(m.dir()))/1e9, note)
+		colour := dim
+		if state[m] == "Running" {
+			colour = green
+		}
+		fmt.Printf("%s %s %5.1f GB%s\n", toOut.paint(bold, fmt.Sprintf("%-16s", m)),
+			toOut.paint(colour, fmt.Sprintf("%-8s", state[m])), float64(diskUse(m.dir()))/1e9, toOut.paint(yellow, note))
 	}
 	if old > 1 {
-		fmt.Fprintln(os.Stderr, "build all of these again with: niwa create --outdated")
+		say("", "build all of these again with: niwa create --outdated")
 	}
 	return nil
 }
