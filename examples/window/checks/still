@@ -3,7 +3,7 @@
 # desktops with the terminal foot, because a browser draws several times.
 set -euo pipefail
 m=$1; . "$(dirname "$0")/../lib.sh"
-niwa run "$m" foot --version >/dev/null 2>&1 || exit 0
+niwa run "$m" foot --version >/dev/null 2>&1 || { echo "it has no foot"; exit 77; }
 niwa app "$m" foot fill
 middle ff00ff 1 >/dev/null; sleep 1
 for colour in 00ff00 0000ff ff00ff; do
