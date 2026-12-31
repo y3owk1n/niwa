@@ -1483,6 +1483,9 @@ func listMachines(asJSON bool) error {
 	if asJSON {
 		return printJSON(list)
 	}
+	if len(list) == 0 {
+		say("", "no machine is built yet, build one with: niwa create fedora")
+	}
 	wide := columns(names)
 	if toOut.live && len(list) > 0 {
 		fmt.Println(toOut.paint(dim, fmt.Sprintf("%-*s %-8s %8s", wide, "NAME", "STATE", "DISK")))

@@ -213,7 +213,16 @@ func commands() *cobra.Command {
 		if err := m.on(); err != nil {
 			return err
 		}
-		_, err := os.Stdout.Write(m.appLog())
+		app, _, log, err := m.logSince("", 0)
+		if err != nil {
+			return err
+		}
+		if app == "" {
+			say("", "no app started on %s since its reset, start one with: niwa app %s PROGRAM", m, m)
+		} else if len(log) == 0 {
+			say("", "the last app on %s printed nothing", m)
+		}
+		_, err = os.Stdout.Write(log)
 		return err
 	})
 	log.Flags().BoolVarP(&follow, "follow", "f", false, "print what comes, also from the next app, until Ctrl+C")
