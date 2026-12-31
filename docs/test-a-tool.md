@@ -60,6 +60,9 @@ To run less, name the checks, the machines, or both, as in
 
 After you fixed something, `niwa check --failed` runs only what failed the last time.
 
+While you work on the tool, `niwa check greets fedora --watch` runs the check again each time
+that you save a file. It builds the tool first, and goes on until Ctrl+C.
+
 When a machine has many checks, `niwa check --jobs 3` runs three of them at the same time,
 each on its own copy of the machine. After a failure on a copy, only the screenshots and
 the other files stay. Run that check alone to look at the machine.
