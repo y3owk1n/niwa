@@ -80,13 +80,13 @@ var shifted = map[rune]string{
 	'_': "-", '+': "=", ':': ";", '"': "'", '<': ",", '>': ".", '?': "/", '{': "[", '}': "]", '|': "\\", '~': "`",
 }
 
-func (q *qmp) press(keys ...string) error {
-	return q.pressFor(40*time.Millisecond, 40*time.Millisecond, keys)
-}
+func (q *qmp) press(keys ...string) error { return q.pressFor(40*time.Millisecond, keys) }
 
-// pressFor holds the keys, and then waits before the next one.
-func (q *qmp) pressFor(hold, pause time.Duration, keys []string) error {
-	var codes []map[string]string
+// pressFor presses the keys in turn and lets them go again, with a wait after each step.
+// send-key of QEMU would do the same, but through a queue that drops keys when it is full.
+// After a reset, what is left in it also holds up the keys of the next check.
+func (q *qmp) pressFor(wait time.Duration, keys []string) error {
+	var down, up []any
 	named := map[string]string{} // what the user called each key
 	for _, key := range keys {
 		k := strings.ToLower(key)
@@ -94,18 +94,32 @@ func (q *qmp) pressFor(hold, pause time.Duration, keys []string) error {
 			k = name
 		}
 		named[k] = key
-		codes = append(codes, map[string]string{"type": "qcode", "data": k})
+		event := func(down bool) any {
+			return map[string]any{"type": "key", "data": map[string]any{"down": down, "key": map[string]string{"type": "qcode", "data": k}}}
+		}
+		down, up = append(down, event(true)), append([]any{event(false)}, up...)
 	}
-	err := q.do("send-key", map[string]any{"keys": codes, "hold-time": hold.Milliseconds()})
-	if err != nil {
+	// This does nothing to a key that is up, but fails before the first one goes down when
+	// one of them does not exist.
+	if err := q.send(up...); err != nil {
 		for k, key := range named {
 			if strings.HasSuffix(err.Error(), "does not accept value '"+k+"'") {
 				err = fmt.Errorf("%q %w", key, errNoKey)
 			}
 		}
+		return err
 	}
-	time.Sleep(hold + pause)
-	return err
+	for _, event := range append(down, up...) {
+		if err := q.send(event); err != nil {
+			return err
+		}
+		time.Sleep(wait)
+	}
+	return nil
+}
+
+func (q *qmp) send(events ...any) error {
+	return q.do("input-send-event", map[string]any{"events": events})
 }
 
 func (m machine) typeText(text string) error {
@@ -116,16 +130,16 @@ func (m machine) typeText(text string) error {
 	defer q.conn.Close()
 	for _, r := range text {
 		// Shorter than this, a busy KDE gets letters wrong. Shift needs more time.
-		keys, hold, pause := []string{string(r)}, 20*time.Millisecond, time.Duration(0)
+		keys, wait := []string{string(r)}, 20*time.Millisecond
 		if base, ok := shifted[r]; ok {
 			keys = []string{"shift", base}
 		} else if unicode.IsUpper(r) {
 			keys = []string{"shift", string(r)}
 		}
 		if len(keys) > 1 {
-			hold, pause = 2*hold, 2*hold
+			wait *= 2
 		}
-		if err := q.pressFor(hold, pause, keys); err != nil {
+		if err := q.pressFor(wait, keys); err != nil {
 			if errors.Is(err, errNoKey) {
 				err = errors.New("a US keyboard does not have it, so paste the text, see: niwa help clipboard")
 			}
@@ -207,7 +221,7 @@ func (q *qmp) use(tablet bool) error {
 
 func (p *pointer) send(events ...any) error {
 	defer time.Sleep(80 * time.Millisecond)
-	return p.do("input-send-event", map[string]any{"events": events})
+	return p.qmp.send(events...)
 }
 
 func (p *pointer) move(x, y int) error {
