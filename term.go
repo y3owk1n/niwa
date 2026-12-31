@@ -87,9 +87,9 @@ func say(who, format string, args ...any) {
 func write(to *os.File, text string) {
 	board.mu.Lock()
 	defer board.mu.Unlock()
-	erase()
+	_, _ = os.Stderr.WriteString(erase())
 	_, _ = to.WriteString(text)
-	redraw()
+	redraw("")
 }
 
 // busy shows on a terminal that something runs, until done is called. Of several waits of
@@ -108,12 +108,12 @@ func busy(of, line string) (w *wait, done func()) {
 	return w, sync.OnceFunc(func() {
 		board.mu.Lock()
 		defer board.mu.Unlock()
-		erase()
+		old := erase()
 		board.waits = slices.DeleteFunc(board.waits, func(o *wait) bool { return o == w })
 		if len(board.waits) == 0 {
 			close(board.stop)
 		}
-		redraw()
+		redraw(old)
 	})
 }
 
@@ -141,21 +141,24 @@ func spin(stop chan struct{}) {
 		case <-tick.C:
 			board.mu.Lock()
 			board.frame++
-			erase()
-			redraw()
+			redraw(erase())
 			board.mu.Unlock()
 		}
 	}
 }
 
-func erase() {
-	if board.drawn > 0 {
-		_, _ = os.Stderr.WriteString(strings.Repeat("\x1b[1A\x1b[2K", board.drawn) + "\r")
-		board.drawn = 0
+// erase returns what removes the lines.
+func erase() string {
+	n := board.drawn
+	board.drawn = 0
+	if n == 0 {
+		return ""
 	}
+	return strings.Repeat("\x1b[1A\x1b[2K", n) + "\r"
 }
 
-func redraw() {
+// redraw writes the lines after what erases the old ones. Two writes would flicker.
+func redraw(old string) {
 	var show []*wait
 	for i, w := range board.waits {
 		later := slices.ContainsFunc(board.waits[i+1:], func(o *wait) bool { return o.of == w.of })
@@ -178,7 +181,7 @@ func redraw() {
 		tail = tail[:min(len(tail), max(0, toErr.width-3-len(text)))]
 		out.WriteString(toErr.paint(cyan, string(spinner[board.frame%len(spinner)])) + " " + string(text) + toErr.paint(dim, string(tail)) + "\n")
 	}
-	_, _ = os.Stderr.WriteString(out.String())
+	_, _ = os.Stderr.WriteString(old + out.String())
 	board.drawn = len(show)
 }
 
