@@ -168,23 +168,21 @@ func (b *building) setUp() error {
 	keep := func() {}
 	defer func() { keep() }() // also when a script fails, because it will run again
 	for _, p := range b.scripts {
-		name, what, script := p, "setting up "+p, b.script
+		what, script := "setting up "+p, b.script
 		if p != "" {
 			var err error
 			if script, err = readPart(p); err != nil {
 				return err
 			}
-		} else if name = string(b.m); slices.Contains(b.parts, name) {
-			what = "setting up the rest of " + name
-		} else {
-			what = "setting up " + name
+		} else if what += string(b.m); slices.Contains(b.parts, string(b.m)) {
+			what = "setting up the rest of " + string(b.m)
 		}
 		var log bytes.Buffer
 		stop := b.m.progress(b.number(), what, "")
 		err := b.m.guest().setUp(script, &log)
 		stop()
 		if err != nil {
-			return fmt.Errorf("%s failed in %s: %w\n%s", b.m, name, err, tail(log.Bytes(), 20))
+			return fmt.Errorf("%s: %s failed: %w\n%s", b.m, what, err, tail(log.Bytes(), 20))
 		}
 		if folder := header(script, "cache"); folder != "" {
 			packages := b.m.cache(b.image, folder)
