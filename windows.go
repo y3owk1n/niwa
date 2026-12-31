@@ -31,6 +31,8 @@ func (w windows) finished() string { return "5" }
 
 func (w windows) screenOptions() string { return windowsScreen + windowsMouse }
 
+func (w windows) frame() string { return windowsTemplate + windowsScreen }
+
 const windowsTemplate = `base: template:windows-11
 images: [{location: %q, arch: aarch64}]
 arch: aarch64
@@ -105,7 +107,7 @@ func (w windows) diskWritten() bool {
 const windowsScreen = "-device virtio-gpu-pci,id=gpu0,xres=1920,yres=1080,addr=0x1e -device virtio-gpu-pci,id=gpu1,xres=1920,yres=1080,addr=0x1d"
 
 // The tablet reaches only the main monitor, and the mouse both. A machine gets it with
-// its next save, so it is not part of the signature.
+// its next save, so it is not part of frame.
 const windowsMouse = " -device virtio-mouse-pci,addr=0x1c"
 
 // windowsSession sets PATH. Its argument does nothing in env.cmd, but Windows'

@@ -228,7 +228,7 @@ func (m machine) sources() (sum, qemu string, err error) {
 		return "", "", err
 	}
 	h := sha256.New()
-	h.Write([]byte(template + windowsTemplate + strings.TrimSuffix(m.guest().screenOptions(), windowsMouse) + r.script))
+	h.Write([]byte(m.guest().frame() + r.script))
 	for _, p := range r.parts {
 		script, err := readPart(p)
 		if err != nil {
