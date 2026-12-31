@@ -292,7 +292,10 @@ func (p picture) image() *image.RGBA {
 // are pixels, adds the scale of its first monitor.
 type box struct{ X, Y, W, H, First float64 }
 
-var errFrozen = errors.New("the desktop does not answer")
+var (
+	errFrozen    = errors.New("the desktop does not answer")
+	errNoDesktop = errors.New("has no desktop")
+)
 
 // layout is askLayout for those who can do without an answer.
 func (m machine) layout() []box {
@@ -308,7 +311,7 @@ func (m machine) askLayout() (monitors []box, err error) {
 			return monitors, err
 		}
 		if r, e := m.recipe(); e == nil && !r.desktop {
-			return nil, fmt.Errorf("%s has no desktop", m)
+			return nil, fmt.Errorf("%s %w", m, errNoDesktop)
 		}
 		if time.Now().After(end) { // a desktop that is busy with a new monitor can miss one question
 			return nil, errors.Join(fmt.Errorf("the desktop of %s names no monitor, look with: niwa shot %s", m, m), err)
