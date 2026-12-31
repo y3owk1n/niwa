@@ -28,7 +28,9 @@ const linuxScreen = "-display vnc=127.0.0.1:0,to=99,password=on -device virtio-g
 
 func (l linux) screenOptions() string { return linuxScreen }
 
-const template = `%s
+func (l linux) frame() string { return linuxTemplate + linuxScreen }
+
+const linuxTemplate = `%s
 vmType: qemu
 plain: true
 cpus: 4
@@ -44,7 +46,7 @@ func (l linux) plan(r *recipe) (plan, error) {
 		image = "images: [{location: " + r.image + "}]"
 	}
 	return plan{
-		config: fmt.Sprintf(template, image), options: linuxScreen, limit: "10m",
+		config: fmt.Sprintf(linuxTemplate, image), options: linuxScreen, limit: "10m",
 		step: "starting " + r.image, download: "its image",
 	}, nil
 }

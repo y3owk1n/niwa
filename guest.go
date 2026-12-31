@@ -14,6 +14,7 @@ type guest interface {
 	recipeFile() string                       // the name of its script in machines
 	memory() int                              // in GB, as its config says
 	screenOptions() string                    // what QEMU gets for its screen and input
+	frame() string                            // what niwa builds it from besides its scripts
 	plan(r *recipe) (plan, error)             // how to make a machine from its image
 	setUp(script string, log io.Writer) error // runs a part of its script
 	desktopUp() error                         // waits for the desktop after a boot
