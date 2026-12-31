@@ -22,7 +22,12 @@ func listMachines(asJSON bool) error {
 				l.Note, l.Building = "another niwa builds it", true
 			}
 		}
-		if l.Note != "" && !l.Building {
+		dir, name := m.owner()
+		switch {
+		case l.Note == "" || l.Building:
+		case dir != "" && m.outdated() != "" && machine(name).outdated() == "":
+			l.Note = "old, niwa replaces it when the project uses it"
+		default:
 			l.Fix = m.rebuild()
 			if m.kind() == string(m) {
 				old++
@@ -31,7 +36,7 @@ func listMachines(asJSON bool) error {
 		if k := m.kind(); k != string(m) {
 			l.CopyOf = k
 		}
-		if dir, name := m.owner(); dir != "" {
+		if dir != "" {
 			l.CopyOf, l.Project = name, dir
 		}
 		list = append(list, l)
