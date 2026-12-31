@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"math"
 	"os"
 	"os/exec"
@@ -436,6 +437,7 @@ const skipped = 77
 type options struct {
 	times, jobs  int
 	failed, json bool
+	built        func() // called after the build
 }
 
 // check runs every check on every machine, or the named ones. Machines run at
@@ -500,6 +502,9 @@ func check(args []string, o options) error {
 	}
 	if err := t.build(); err != nil {
 		return err
+	}
+	if o.built != nil {
+		o.built()
 	}
 	var wg sync.WaitGroup
 	var mu sync.Mutex
@@ -695,6 +700,78 @@ func check(args []string, o options) error {
 	}
 	say("", "%s", result)
 	return nil
+}
+
+// watch runs the checks again after each change in the project, until ctrl+c.
+func watch(args []string, o options) error {
+	t, err := loadTool()
+	if err != nil {
+		return err
+	}
+	var seen map[string]time.Time
+	// A build can write into the project, which is no change of yours.
+	o.built = func() { seen = t.sources() }
+	for {
+		seen = t.sources() // for a build that fails
+		if err := check(args, o); errors.Is(err, errStopped) {
+			return err
+		} else if err != nil {
+			say("niwa", "%v", err)
+		}
+		_, done := busy("", "waiting for a change in "+t.dir)
+		if !toErr.live {
+			say("", "waiting for a change in %s", t.dir)
+		}
+		changed := ""
+		for ; changed == ""; time.Sleep(300 * time.Millisecond) {
+			changed = change(seen, t.sources())
+		}
+		time.Sleep(200 * time.Millisecond) // an editor can save several files
+		done()
+		say("", "\n%s changed", toErr.paint(bold, changed))
+	}
+}
+
+// change names a file that differs.
+func change(was, is map[string]time.Time) string {
+	for f, at := range is {
+		if old, ok := was[f]; !ok || !old.Equal(at) {
+			return f
+		}
+	}
+	for f := range was {
+		if _, ok := is[f]; !ok {
+			return f
+		}
+	}
+	return ""
+}
+
+// sources are the files of the project, and when each one changed. Those that git ignores
+// are left out, because a build writes them.
+func (t *tool) sources() map[string]time.Time {
+	all := map[string]time.Time{}
+	add := func(path string) {
+		if i, err := os.Stat(path); err == nil && !i.IsDir() {
+			name, _ := filepath.Rel(t.dir, path)
+			all[name] = i.ModTime()
+		}
+	}
+	git := exec.Command("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+	git.Dir = t.dir
+	if out, err := git.Output(); err == nil {
+		for name := range strings.SplitSeq(strings.Trim(string(out), "\x00"), "\x00") {
+			add(filepath.Join(t.dir, name))
+		}
+		return all
+	}
+	_ = filepath.WalkDir(t.dir, func(path string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			add(path)
+		}
+		return nil
+	})
+	return all
 }
 
 var colourOf = map[string]string{"PASS": green, "FAIL": red, "SKIP": yellow}

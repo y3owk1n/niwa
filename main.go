@@ -67,7 +67,7 @@ func commands() *cobra.Command {
 		root.AddCommand(commands...)
 	}
 	var monitor, wait, times, jobs int
-	var again, old, all, failed, asJSON bool
+	var again, old, all, failed, asJSON, watching bool
 	var text string
 	// onMonitor adds --monitor to a command.
 	onMonitor := func(c *cobra.Command) *cobra.Command {
@@ -185,7 +185,11 @@ func commands() *cobra.Command {
 			if jobs < 1 {
 				return errors.New("--jobs is a number from 1")
 			}
-			return check(args, options{times: times, jobs: jobs, failed: failed, json: asJSON})
+			do := check
+			if watching {
+				do = watch
+			}
+			return do(args, options{times: times, jobs: jobs, failed: failed, json: asJSON})
 		},
 	}
 	checks.Flags().BoolVar(&failed, "failed", false, "run only what failed the last time")
@@ -214,7 +218,8 @@ func commands() *cobra.Command {
 	})
 	log.Flags().BoolVarP(&follow, "follow", "f", false, "print what comes, also from the next app, until Ctrl+C")
 
-	inJSON(checks)
+	checks.Flags().BoolVarP(&watching, "watch", "w", false, "run them again after each change in the project, until Ctrl+C")
+	inJSON(checks).MarkFlagsMutuallyExclusive("watch", "json")
 
 	group("Machines",
 		inJSON(&cobra.Command{Use: "machines", Short: "List the machines that niwa can build", Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error { return listRecipes(asJSON) }}),
@@ -412,6 +417,7 @@ var examples = map[string]string{
 	"check": `  niwa check                      # every check on every machine of niwa.toml
   niwa check saves gnome kde      # one check on two machines
   niwa check --failed             # what failed the last time
+  niwa check saves gnome --watch  # again after each change
   niwa check saves --times 10     # to find out how often it fails`,
 	"up": `  niwa up gnome && niwa app gnome hello`,
 	"push": `  niwa push gnome                 # the files of niwa.toml
