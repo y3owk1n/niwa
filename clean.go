@@ -77,6 +77,7 @@ func clean() error {
 		free("packages that builds downloaded", os.RemoveAll, filepath.Join(home(), "cache")),
 		free("images that Lima downloaded", os.RemoveAll, downloads),
 		free("copies of the Windows installer", shorten, installers...),
+		free("screenshots without a name of yours", os.RemoveAll, filepath.Join(home(), "shots")),
 		free("evidence of failed checks", os.RemoveAll, filepath.Join(home(), "failed")),
 	)
 }

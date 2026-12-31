@@ -102,8 +102,8 @@ In GitHub Actions, use [`y3owk1n/niwa`](docs/linux.md#ci) as an action.
 	```
 
 To see a desktop, run `niwa create gnome` and then `niwa shot gnome`. The first
-command takes about two minutes. The second one saves a screenshot as
-`gnome.png`.
+command takes about two minutes. The second one saves a screenshot
+and prints its path.
 
 ## Supported systems
 
