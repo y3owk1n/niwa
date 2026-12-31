@@ -442,7 +442,7 @@ const skipped = 77
 type options struct {
 	times, jobs  int
 	failed, json bool
-	built        func() // called after the build
+	building     func() (built func()) // called before the build, and what it returns after it
 }
 
 // check runs every check on every machine, or the named ones. Machines run at
@@ -505,11 +505,13 @@ func check(args []string, o options) error {
 			say(name, "%s, run: %s", why, machine(name).rebuild())
 		}
 	}
-	if err := t.build(); err != nil {
-		return err
+	built := func() {}
+	if o.building != nil {
+		built = o.building()
 	}
-	if o.built != nil {
-		o.built()
+	err = t.build()
+	if built(); err != nil {
+		return err
 	}
 	var wg sync.WaitGroup
 	var mu sync.Mutex
@@ -719,10 +721,24 @@ func watch(args []string, o options) error {
 		return err
 	}
 	var seen map[string]time.Time
-	// A build can write into the project, which is no change of yours.
-	o.built = func() { seen = t.sources() }
+	// A build can write into the project, which is no change of yours. What it writes, it
+	// also wrote the last time. Any other file that changes meanwhile, you saved.
+	var writes []string
+	o.building = func() func() {
+		before := t.sources()
+		return func() {
+			after := t.sources()
+			last := writes
+			writes, seen = changes(before, after), after
+			for _, f := range writes {
+				if at, old := before[f]; old && !slices.Contains(last, f) {
+					seen[f] = at // so the wait below ends at once
+				}
+			}
+		}
+	}
 	for {
-		seen = t.sources() // for a build that fails
+		seen = t.sources()
 		if err := check(args, o); errors.Is(err, errStopped) {
 			return err
 		} else if err != nil {
@@ -734,7 +750,9 @@ func watch(args []string, o options) error {
 		}
 		changed := ""
 		for ; changed == ""; time.Sleep(300 * time.Millisecond) {
-			changed = change(seen, t.sources())
+			if all := changes(seen, t.sources()); all != nil {
+				changed = all[0]
+			}
 		}
 		time.Sleep(200 * time.Millisecond) // an editor can save several files
 		done()
@@ -742,19 +760,19 @@ func watch(args []string, o options) error {
 	}
 }
 
-// change names a file that differs.
-func change(was, is map[string]time.Time) string {
+// changes names the files that differ.
+func changes(was, is map[string]time.Time) (names []string) {
 	for f, at := range is {
 		if old, ok := was[f]; !ok || !old.Equal(at) {
-			return f
+			names = append(names, f)
 		}
 	}
 	for f := range was {
 		if _, ok := is[f]; !ok {
-			return f
+			names = append(names, f)
 		}
 	}
-	return ""
+	return names
 }
 
 // sources are the files of the project, and when each one changed. Those that git ignores
