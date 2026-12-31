@@ -69,7 +69,7 @@ func (s *server) shot(_ context.Context, _ *mcp.CallToolRequest, in shotInput) (
 	if in.Region == nil {
 		return s.look(m, monitor, "")
 	}
-	p, err := m.picture(monitor)
+	p, err := m.look(monitor)
 	if err != nil {
 		return nil, err
 	}
