@@ -47,11 +47,12 @@ Windows.
 	niwa check
 	```
 
-	niwa says when a check starts, and prints its result when it ends.
+	A line at the bottom of the terminal shows each check that runs. niwa prints the
+	result when the check ends.
 
 	```
-	RUN   fedora           greets
-	PASS  fedora     greets               1.0s
+	PASS  fedora           greets               1.0s
+	1 passed in 1.6s
 	```
 
 To run less, name the checks, the machines, or both, as in

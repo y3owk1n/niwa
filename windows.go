@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -53,7 +52,7 @@ func (m machine) watchInstaller() {
 		if err != nil {
 			continue
 		}
-		fmt.Fprintf(os.Stderr, "%s: the installer hangs, starting it again\n", m)
+		say(string(m), "the installer hangs, starting it again")
 		_ = q.do("system_reset", nil)
 		for range 5 { // press any key to boot from CD
 			_ = q.press("enter")

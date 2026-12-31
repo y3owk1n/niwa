@@ -165,7 +165,7 @@ func (s *server) tools() *mcp.Server {
 	add(to, "run_checks", "Run the checks of a project with a niwa.toml, each on a fresh machine. The scripts of the project run on this computer. Returns the results, and the screens of checks that failed.", nil, s.check)
 	add(to, "wait", "Go on waiting for a job that another tool returned, or end it.", acts, s.wait)
 	add(to, "guide", "Return how to write checks with niwa.toml, and how to use niwa from a shell. Read it before you write a check.", looks, func(context.Context, *mcp.CallToolRequest, noInput) (*mcp.CallToolResult, error) {
-		return say(agentGuide()), nil
+		return answer(agentGuide()), nil
 	})
 	return to
 }
@@ -187,7 +187,7 @@ func add[In any](to *mcp.Server, name, about string, hints *mcp.ToolAnnotations,
 		})
 }
 
-func say(text string) *mcp.CallToolResult {
+func answer(text string) *mcp.CallToolResult {
 	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}
 }
 
@@ -204,7 +204,7 @@ func printed(_ context.Context, output string, err error) (*mcp.CallToolResult, 
 	case output == "":
 		output = "done"
 	}
-	return say(output), nil
+	return answer(output), nil
 }
 
 // A job is a niwa command. It goes on when its tool stops waiting.
@@ -295,7 +295,7 @@ func (s *server) await(ctx context.Context, r *mcp.CallToolRequest, j *job) (*mc
 			j.stop() // the client does not want it any more
 			return nil, ctx.Err()
 		case <-end:
-			return say(fmt.Sprintf("%s still runs as job %d. Call wait with that number to go on waiting. It printed so far:\n%s", j.what, j.number, j.said())), nil
+			return answer(fmt.Sprintf("%s still runs as job %d. Call wait with that number to go on waiting. It printed so far:\n%s", j.what, j.number, j.said())), nil
 		case <-tick.C:
 			if token := r.Params.GetProgressToken(); token != nil {
 				last := j.said()
@@ -316,7 +316,7 @@ func (s *server) wait(ctx context.Context, r *mcp.CallToolRequest, in waitInput)
 	if in.Stop {
 		j.stop()
 		<-j.done
-		return say("stopped\n" + j.said()), nil
+		return answer("stopped\n" + j.said()), nil
 	}
 	return s.await(ctx, r, j)
 }
@@ -370,7 +370,7 @@ func (s *server) start(ctx context.Context, r *mcp.CallToolRequest, in startInpu
 		}
 		m := own(in.Machine) // it can be a new copy
 		if r, err := m.recipe(); err == nil && !r.desktop {
-			return say(in.Machine + " runs. It has no desktop, so use run_command."), nil
+			return answer(in.Machine + " runs. It has no desktop, so use run_command."), nil
 		}
 		return s.look(m, 1, in.Machine+" runs. ")
 	}, []string{command, in.Machine})
@@ -408,7 +408,7 @@ func (s *server) copy(ctx context.Context, r *mcp.CallToolRequest, in copyInput)
 		if err != nil {
 			return printed(ctx, output, err)
 		}
-		return say("copied to " + t.folder(m) + ", which is on PATH"), nil
+		return answer("copied to " + t.folder(m) + ", which is on PATH"), nil
 	}, append([]string{"push", in.Machine}, files...))
 }
 
@@ -432,7 +432,7 @@ func (s *server) run(ctx context.Context, r *mcp.CallToolRequest, in runInput) (
 		} else if err != nil {
 			return nil, err
 		}
-		return say(strings.TrimSpace(fmt.Sprintf("%s\n[exit code %d]", output, code))), nil
+		return answer(strings.TrimSpace(fmt.Sprintf("%s\n[exit code %d]", output, code))), nil
 	}, append([]string{"run", in.Machine}, command...))
 }
 
@@ -691,9 +691,9 @@ func (s *server) read(ctx context.Context, _ *mcp.CallToolRequest, in onScreen) 
 		fmt.Fprintln(&out, middle.X*w/p.w/2, middle.Y*h/p.h/2, lineText(l))
 	}
 	if out.Len() == 0 {
-		return say("there is no text on the screen"), nil
+		return answer("there is no text on the screen"), nil
 	}
-	return say(out.String()), nil
+	return answer(out.String()), nil
 }
 
 func (s *server) log(_ context.Context, _ *mcp.CallToolRequest, in onScreen) (*mcp.CallToolResult, error) {
@@ -705,7 +705,7 @@ func (s *server) log(_ context.Context, _ *mcp.CallToolRequest, in onScreen) (*m
 	if log == "" {
 		log = "it printed nothing"
 	}
-	return say(log), nil
+	return answer(log), nil
 }
 
 func (s *server) display(ctx context.Context, r *mcp.CallToolRequest, in displayInput) (*mcp.CallToolResult, error) {
@@ -751,7 +751,7 @@ func (s *server) check(ctx context.Context, r *mcp.CallToolRequest, in checkInpu
 		if err != nil && output == "" {
 			return nil, err
 		}
-		out := say(output)
+		out := answer(output)
 		out.IsError = err != nil
 		// What the first checks that failed left on the screen.
 		for _, shot := range regexp.MustCompile(`(?m)^ *see (.*/monitor-[12]\.png)$`).FindAllStringSubmatch(output, 3) {

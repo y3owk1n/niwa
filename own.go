@@ -137,7 +137,7 @@ func (t *tool) take(m machine, keep *bool) (_ machine, unlock func(), err error)
 		if busy && h != "" && h != t.place() && hasRoom(m) || !busy && t.claimed(m) {
 			err := m.copyFor(t, c, busy)
 			if err == nil || c.exists() { // or the project has just made it elsewhere
-				fmt.Fprintf(os.Stderr, "%s: %s uses it, so this project gets the copy %s\n", m, h, c)
+				say(string(m), "%s uses it, so this project gets the copy %s", h, c)
 				break
 			}
 			if !busy {
@@ -232,7 +232,7 @@ func (t *tool) jobCopy(m machine, number int) (c machine, drop func(), err error
 	}
 	drop = func() {
 		if err := remove(); err != nil {
-			fmt.Fprintf(os.Stderr, "%s: could not delete it: %v\n", c, err)
+			say(string(c), "could not delete it: %v", err)
 		}
 		unlock()
 	}

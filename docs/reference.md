@@ -50,8 +50,15 @@ instead.
 `create`, `copy`, and `delete` take the exact name of a machine. For all other commands,
 the name means the copy of the project in the current folder, if it has one.
 
-While niwa builds a machine, it says every 30 seconds which step still runs. On Linux it
-also says how much the machine received in that time.
+## Output
+
+In a terminal, niwa uses colours and shows a line for each thing that runs, with the time so
+far. Anywhere else, such as a pipe or a CI log, it prints plain lines. While it builds a
+machine there, it says every 30 seconds which step still runs. On Linux it also says how much
+the machine received in that time.
+
+Results go to stdout. Everything else goes to stderr, such as progress, errors, and what
+`start`, `reset`, `down`, `create`, and `delete` did.
 
 ## `niwa.toml`
 
@@ -76,8 +83,9 @@ first argument is the name of the machine. `NIWA_RECIPE` has the name of its rec
 On a copy such as `windows-2`, that is `windows`. A copy that niwa made for your
 project keeps the first argument too. Exit code 0 means success. A check
 that does not fit the machine exits with 77. niwa then prints `SKIP`, and does not count
-it as a failure. niwa prints the output only when a check does not pass. When a check
-starts, niwa prints a `RUN` line to stderr. Its result goes to stdout.
+it as a failure. niwa prints the output only when a check does not pass. Outside a terminal,
+niwa also prints a `RUN` line to stderr when a check starts. The results go to stdout, and
+then the number of each result goes to stderr.
 
 When a check ends or takes longer than `timeout`, niwa also ends every program that it
 started on your computer. Ctrl+C ends the checks that run, and niwa prints the results so
@@ -114,6 +122,8 @@ A machine script starts with comments that niwa reads. The Windows script uses o
 | Variable | Meaning |
 | --- | --- |
 | `NIWA_HOME` | The folder for the machines. The default is `~/.niwa`. |
+| `NO_COLOR` | Any value turns the colours off. |
+| `FORCE_COLOR` | Any value turns the colours on outside a terminal, such as in a CI log. |
 | `NIWA_WINDOWS_ISO` | The Windows installer that `niwa create windows` uses. |
 | `NIWA_DEBIAN_MIRROR` | The server for the Debian machines, such as `http://mirror.sg.gs/debian`. Security updates come from the same address with `-security` at the end, or from Debian when that has none. |
 | `NIWA_UBUNTU_MIRROR` | The server for the Ubuntu machines, such as `http://mirror.sg.gs/ubuntu-ports`, or `http://mirror.sg.gs/ubuntu` for x86-64. |

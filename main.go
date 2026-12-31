@@ -24,7 +24,7 @@ func main() {
 		if errors.As(err, &exit) && len(exit.Stderr) == 0 && err == error(exit) {
 			os.Exit(exit.ExitCode())
 		}
-		fmt.Fprintln(os.Stderr, "niwa:", err)
+		say("niwa", "%v", err)
 		os.Exit(1)
 	}
 }
@@ -115,7 +115,8 @@ func commands() *cobra.Command {
 
 	several := false
 	create := locked(byName, "create MACHINE...", "Build machines, one after another", func(m machine) error {
-		if err := m.create(again); err != nil || !several {
+		err := told("", "is built", func(m machine) error { return m.create(again) })(m)
+		if err != nil || !several {
 			return err
 		}
 		return m.discard() // all of them left on would fill the memory
@@ -142,14 +143,14 @@ func commands() *cobra.Command {
 			return err
 		}
 		if len(names) == 0 {
-			fmt.Println("every machine is up to date")
+			fmt.Println(toOut.paint(green, "every machine is up to date"))
 			return nil
 		}
-		fmt.Fprintf(os.Stderr, "building again: %s\n", strings.Join(names, ", "))
+		say("", "building again: %s", strings.Join(names, ", "))
 		again, several = true, len(names) > 1
 		return createNamed(c, names)
 	}
-	down := locked(ofProject, "down MACHINE...", "Stop machines, and drop what changed since they were saved", machine.discard)
+	down := locked(ofProject, "down MACHINE...", "Stop machines, and drop what changed since they were saved", told("stopping", "is off", machine.discard))
 	down.SuggestFor = []string{"stop"}
 	down.Flags().BoolVar(&all, "all", false, "stop every machine that no other niwa uses")
 	named, downNamed := down.Args, down.RunE
@@ -211,13 +212,13 @@ func commands() *cobra.Command {
 	group("Machines",
 		&cobra.Command{Use: "machines", Short: "List the machines that niwa can build", Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error { return listRecipes() }},
 		create,
-		locked(running, "start MACHINE...", "Start machines that are stopped, and build the missing ones", machine.begin),
-		locked(reserved, "reset MACHINE...", "Put machines back to their saved state", func(m machine) error {
+		locked(running, "start MACHINE...", "Start machines that are stopped, and build the missing ones", told("starting", "is ready", machine.begin)),
+		locked(reserved, "reset MACHINE...", "Put machines back to their saved state", told("resetting", "is back to its saved state", func(m machine) error {
 			if m.running() {
 				return m.reset("base")
 			}
 			return m.begin()
-		}),
+		})),
 		&cobra.Command{Use: "list", Short: "List what is built, and what is running", Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error { return listMachines() }},
 		down,
 		command("copy MACHINE NEW", "Make a second machine from one, to use both at the same time", func(m machine, args []string) error {
@@ -226,7 +227,7 @@ func commands() *cobra.Command {
 			}
 			return m.copy(machine(args[0]), "")
 		}),
-		locked(byName, "delete MACHINE...", "Delete machines", machine.delete),
+		locked(byName, "delete MACHINE...", "Delete machines", told("deleting", "is deleted", machine.delete)),
 		&cobra.Command{Use: "clean", Short: "Free disk space, and keep your machines", Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error { return clean() }},
 	)
 	group("Your tool",
@@ -378,6 +379,22 @@ func commands() *cobra.Command {
 		}},
 	)
 	return root
+}
+
+// told says what happens to a machine, and how long it took.
+func told(doing, done string, do func(machine) error) func(machine) error {
+	return func(m machine) error {
+		start := time.Now()
+		if doing != "" {
+			_, end := m.busy(doing)
+			defer end()
+		}
+		if err := do(m); err != nil {
+			return err
+		}
+		say("", "%s %s %s", toErr.paint(bold, string(m)), toErr.paint(green, done), toErr.paint(dim, "("+elapsed(time.Since(start))+")"))
+		return nil
+	}
 }
 
 // onMachine is a command whose first argument is a machine. Its usage line says
