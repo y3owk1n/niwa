@@ -357,7 +357,7 @@ func (c *checking) one(m machine, tag string, broken error, name, check string, 
 	}
 	if err != nil {
 		r.Result, r.Evidence = fail, left
-		if !errors.As(err, &exit) {
+		if !ran || !errors.As(err, &exit) {
 			r.Output += "\n" + err.Error()
 		} else if out == "" {
 			r.Output = "it printed nothing, and ended with " + exit.Error()
