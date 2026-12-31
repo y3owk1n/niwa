@@ -175,6 +175,34 @@ func redraw() {
 	board.drawn = len(show)
 }
 
+// closest returns the word that a typing mistake most likely meant, if any. The first letter
+// is almost always right.
+func closest(typed string, words []string) string {
+	best, near := 3, ""
+	for _, w := range words {
+		row := make([]int, len(w)+1) // how many changes make typed[:i] into w[:j]
+		for j := range row {
+			row[j] = j
+		}
+		for i := range len(typed) {
+			before := row[0]
+			row[0] = i + 1
+			for j := range len(w) {
+				change := before
+				if typed[i] != w[j] {
+					change++
+				}
+				before = row[j+1]
+				row[j+1] = min(change, row[j]+1, before+1)
+			}
+		}
+		if d := row[len(w)]; d < best && typed != "" && typed[0] == w[0] {
+			best, near = d, w
+		}
+	}
+	return near
+}
+
 func last(w *wait) string {
 	if w.of == "" {
 		return "z"

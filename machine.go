@@ -271,6 +271,10 @@ func (m machine) recipe() (r recipe, err error) {
 	}
 	b, err := readRecipe(file)
 	if errors.Is(err, fs.ErrNotExist) {
+		names, _ := completeMachines()
+		if near := closest(string(m), names); near != "" {
+			return r, fmt.Errorf("no machine named %s, did you mean %s?", m, near)
+		}
 		return r, fmt.Errorf("no machine named %s, see: niwa machines", m)
 	}
 	if err != nil {
