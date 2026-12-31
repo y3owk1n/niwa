@@ -24,7 +24,11 @@ func (m machine) ready() error {
 		}
 	}
 	if !slices.Contains(tags, "built") {
-		return m.create(false)
+		old := slices.Contains(tags, "base")
+		if old && m.kind() == string(m) {
+			say(string(m), "it is from before the first release of niwa, so it is built again")
+		}
+		return m.create(old)
 	}
 	b, _ := os.ReadFile(m.signature()) // a build that was cut off has none
 	was := append(strings.Split(string(b), "\n"), "", "", "")

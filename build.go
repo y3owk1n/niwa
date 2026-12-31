@@ -278,7 +278,10 @@ func (m machine) sign(sum string) error {
 // outdated says why the machine should be built again, or nothing.
 func (m machine) outdated() string {
 	b, err := os.ReadFile(m.signature())
-	if err != nil { // its build did not finish
+	if err != nil {
+		if done, _ := m.built(); done {
+			return "it is from before the first release of niwa"
+		}
 		return ""
 	}
 	sum, err := m.sources()
