@@ -75,7 +75,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: y3owk1n/niwa@v0.1.0
+      - uses: y3owk1n/niwa@v0.2.0
         with:
           args: sway # what niwa check gets
 ```
