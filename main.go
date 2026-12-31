@@ -385,7 +385,67 @@ func commands() *cobra.Command {
 			return nil
 		}},
 	)
+	for _, c := range root.Commands() {
+		c.Example = examples[c.Name()]
+	}
+	usage := root.UsageTemplate()
+	for _, title := range []string{"Usage:", "Examples:", "{{.Title}}", "Additional Commands:", "Global Flags:", "\nFlags:"} {
+		text := strings.TrimSpace(title)
+		usage = strings.ReplaceAll(usage, title, strings.Replace(title, text, toOut.paint(bold, text), 1))
+	}
+	root.SetUsageTemplate(usage)
 	return root
+}
+
+// examples are for the help of each command.
+var examples = map[string]string{
+	"create": `  niwa create gnome kde
+  niwa create --again gnome       # from the start
+  niwa create --outdated          # all that need it, such as after an update of niwa`,
+	"start": `  niwa start gnome`,
+	"reset": `  niwa reset gnome                # takes about a second`,
+	"list": `  niwa list
+  niwa list --json | jq -r '.[] | select(.state == "Running") | .name'`,
+	"down": `  niwa down gnome
+  niwa down --all`,
+	"copy": `  niwa copy gnome gnome-2`,
+	"check": `  niwa check                      # every check on every machine of niwa.toml
+  niwa check saves gnome kde      # one check on two machines
+  niwa check --failed             # what failed the last time
+  niwa check saves --times 10     # to find out how often it fails`,
+	"up": `  niwa up gnome && niwa app gnome hello`,
+	"push": `  niwa push gnome                 # the files of niwa.toml
+  niwa push gnome ./tool          # any file, also without a niwa.toml`,
+	"run": `  niwa run fedora cat /etc/os-release
+  niwa run fedora sh -c 'ps aux | grep hello'
+  niwa run windows powershell -Command 'Get-Process | Select-Object -First 5'
+  niwa run --wait 10 gnome hello status`,
+	"app": `  niwa app gnome hello --some-flag
+  niwa app --wait 10 gnome gnome-text-editor`,
+	"open": `  niwa open gnome https://example.com --wait 10
+  niwa open gnome page.html --monitor 2`,
+	"log":  `  niwa log -f gnome`,
+	"quit": `  niwa quit gnome firefox`,
+	"type": `  niwa type gnome "some text"`,
+	"clipboard": `  niwa clipboard gnome            # prints it
+  niwa clipboard gnome "日本" && niwa key gnome ctrl+v`,
+	"key": `  niwa key gnome enter
+  niwa key gnome ctrl+shift+t`,
+	"click": `  niwa click gnome 640 400
+  niwa click gnome 640 400 right
+  niwa click gnome --text "Sign in" --wait 10`,
+	"move":   `  niwa move gnome 640 400`,
+	"drag":   `  niwa drag gnome 640 400 900 400`,
+	"scroll": `  niwa scroll gnome down 3`,
+	"shot": `  niwa shot gnome before.png
+  niwa shot gnome --monitor 2 --wait 5`,
+	"find": `  niwa find gnome ff00ff --wait 10
+  niwa find gnome --text "Sign in"`,
+	"monitors": `  niwa monitors gnome 2           # plugs the second one in
+  niwa monitors gnome             # lists them`,
+	"screen": `  niwa screen gnome 1920x1080
+  niwa screen gnome 1.5
+  niwa screen gnome 1280x800 1.25 --monitor 2`,
 }
 
 // told says what happens to a machine, and how long it took.

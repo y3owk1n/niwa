@@ -472,6 +472,9 @@ func check(args []string, o options) error {
 	}
 	for _, name := range machines {
 		if err := machine(name).known(); err != nil {
+			if near := closest(name, all); near != "" {
+				err = fmt.Errorf("no check named %s, did you mean %s?", name, near)
+			}
 			return fmt.Errorf("%w\nthe checks are: %s", err, strings.Join(all, ", "))
 		}
 	}
