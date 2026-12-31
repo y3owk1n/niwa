@@ -27,7 +27,7 @@ func (w windows) recipeFile() string { return w.m.kind() + ".ps1" }
 
 func (w windows) memory() int { return 8 }
 
-func (w windows) finished() string { return "4" }
+func (w windows) finished() string { return "5" }
 
 func (w windows) screenOptions() string { return windowsScreen + windowsMouse }
 
@@ -252,7 +252,7 @@ const edge = `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`
 // policy against it. The window is closed with a key, because Edge opens the old
 // tabs again after a kill.
 func (w windows) openEdgeOnce() error {
-	if err := w.app([]string{edge, "--no-first-run", "about:blank"}); err != nil {
+	if err := w.launch([]string{edge, "--no-first-run", "about:blank"}, "nul"); err != nil {
 		return err
 	}
 	time.Sleep(15 * time.Second)
