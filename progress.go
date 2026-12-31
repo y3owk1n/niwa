@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -19,7 +18,7 @@ func (m machine) busy(what string) (w *wait, done func()) {
 
 // progress says that a step of a build runs, and how fast it downloads. A slow server can
 // take many minutes. Without a terminal it says so after 30 seconds, and then every minute.
-func (m machine) progress(number, step string) (stop func()) {
+func (m machine) progress(number, step, download string) (stop func()) {
 	if !toErr.live {
 		say(string(m), "%s %s", number, step)
 	}
@@ -30,7 +29,7 @@ func (m machine) progress(number, step string) (stop func()) {
 		defer tick.Stop()
 		start := time.Now()
 		due := start.Add(30 * time.Second)
-		got, up := m.received()
+		got, up := m.guest().received()
 		speed := rate{bytes: got, at: start}
 		image, size := "", int64(0)
 		for {
@@ -39,14 +38,14 @@ func (m machine) progress(number, step string) (stop func()) {
 				return
 			case <-tick.C:
 			}
-			address, got := m.download()
+			address, got := "", int64(0)
+			if download != "" {
+				address, got = m.download()
+			}
 			if address != image { // it starts, ends, or changes to another server
 				what := step
 				if image = address; image != "" {
-					what, size = "downloading its image", sizeOf(image)
-					if m.windows() {
-						what = "downloading its drivers"
-					}
+					what, size = "downloading "+download, sizeOf(image)
 				}
 				if w.is(string(m) + ": " + number + " " + what); !toErr.live {
 					say(string(m), "%s %s", number, what)
@@ -61,7 +60,7 @@ func (m machine) progress(number, step string) (stop func()) {
 			if image != "" {
 				note = amount(got, size, speed.of(got))
 			} else if up {
-				if got, ok := m.received(); ok && speed.of(got) > 1e5 { // else it does not download now
+				if got, ok := m.guest().received(); ok && speed.of(got) > 1e5 { // else it does not download now
 					note = fmt.Sprintf("%.1f MB/s", speed.speed/1e6)
 				}
 			}
@@ -160,25 +159,6 @@ func (m machine) download() (address string, got int64) {
 		}
 	}
 	return address, got
-}
-
-// received is how many bytes reached the network card of a Linux machine.
-func (m machine) received() (total int64, ok bool) {
-	if m.windows() || !m.exists() {
-		return 0, false
-	}
-	var out bytes.Buffer
-	if err := m.ssh("cat /sys/class/net/e*/statistics/rx_bytes", nil, &out, io.Discard); err != nil {
-		return 0, false
-	}
-	for _, card := range strings.Fields(out.String()) {
-		n, err := strconv.ParseInt(card, 10, 64)
-		if err != nil {
-			return 0, false
-		}
-		total += n
-	}
-	return total, true
 }
 
 // firstBoot also downloads the image. It changes to Fedora's main server when a mirror is

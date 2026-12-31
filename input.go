@@ -5,11 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"io"
 	"math"
 	"net"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -161,8 +159,10 @@ type pointer struct {
 	// On the second monitor of Windows, which the tablet cannot reach, place puts the
 	// pointer on a pixel, and returns the scale there. A mouse does the rest.
 	place func(x, y int) (scale float64, err error)
-	scale float64
-	x, y  int
+	// The machine also has that mouse, so one of the two has to be chosen.
+	choose bool
+	scale  float64
+	x, y   int
 }
 
 func (m machine) pointer(monitor int) (*pointer, error) {
@@ -170,36 +170,17 @@ func (m machine) pointer(monitor int) (*pointer, error) {
 	if err != nil {
 		return nil, err
 	}
-	at, all, moved := box{W: 1, H: 1}, box{W: 1, H: 1}, false
-	if m.windows() {
-		if m.off(monitor, p) {
-			return nil, m.offError(monitor)
-		}
-	} else if layout := m.layout(); len(layout) >= monitor {
-		at, all = layout[monitor-1], whole(layout)
-		// On a desktop with this script, the tablet covers only the monitor that has
-		// the pointer. The script moves the pointer to the right one.
-		if len(layout) > 1 && m.ssh(inSession([]string{"/etc/niwa/point", strconv.Itoa(monitor)}), nil, io.Discard, io.Discard) == nil {
-			all, moved = at, true
-		}
-	} else if monitor > 1 {
-		return nil, m.offError(monitor)
-	}
-	q, err := m.qmp()
-	if err != nil {
+	to := &pointer{w: p.w, h: p.h, at: box{W: 1, H: 1}, all: box{W: 1, H: 1}}
+	if err := m.guest().aim(to, monitor, p); err != nil {
 		return nil, err
 	}
-	to := &pointer{qmp: q, w: p.w, h: p.h, at: at, all: all, moved: moved}
-	if m.windows() {
-		if monitor == 2 {
-			to.place = m.placePointer
-		}
-		if err := q.use(monitor == 1); err != nil {
-			q.conn.Close()
-			return nil, err
+	// QEMU serves one program at a time, and a frozen desktop takes long to answer aim.
+	if to.qmp, err = m.qmp(); err == nil && to.choose {
+		if err = to.use(to.place == nil); err != nil {
+			to.conn.Close()
 		}
 	}
-	return to, nil
+	return to, err
 }
 
 // use has the buttons and the wheel come from the tablet, or from the mouse. With each

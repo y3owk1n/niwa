@@ -214,7 +214,7 @@ func commands() *cobra.Command {
 		if err := m.on(); err != nil {
 			return err
 		}
-		app, _, log, err := m.logSince(context.Background(), "", 0)
+		app, _, log, err := m.guest().logSince(context.Background(), "", 0)
 		if err != nil {
 			return err
 		}
@@ -284,7 +284,7 @@ func commands() *cobra.Command {
 			return m.run(args)
 		})), "the command succeeds, and to show only its last output"),
 		waiting(verbatim(onMachine("app MACHINE PROGRAM...", "Start a program in the desktop session and leave it running", func(m machine, args []string) error {
-			start := func() error { return m.app(args) }
+			start := func() error { return m.guest().app(args) }
 			if limit() == 0 {
 				return start()
 			}
@@ -306,9 +306,9 @@ func commands() *cobra.Command {
 		})),
 		verbatim(onMachine("clipboard MACHINE [TEXT]", "Print the clipboard, or put a text on it", func(m machine, args []string) error {
 			if len(args) == 0 {
-				return m.clipboard()
+				return m.guest().clipboard()
 			}
-			return m.setClipboard(args[0])
+			return m.guest().setClipboard(args[0])
 		})),
 		verbatim(onMachine("key MACHINE KEY[+KEY]", "Press a key, such as escape or super+q", func(m machine, args []string) error {
 			return m.key(args[0])
@@ -401,7 +401,7 @@ func commands() *cobra.Command {
 			if args[0] != "1" && args[0] != "2" {
 				return fmt.Errorf("%s is not a number of monitors, use 1 or 2", args[0])
 			}
-			return m.monitors(args[0])
+			return m.guest().setMonitors(args[0])
 		}),
 		onMonitor(onMachine("screen MACHINE WIDTHxHEIGHT|SCALE [SCALE]", "Set the size and scale of a monitor", func(m machine, args []string) error {
 			return m.screen(monitor, args)

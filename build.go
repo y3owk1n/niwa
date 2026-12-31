@@ -6,18 +6,15 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 )
 
 // create builds the machine. One that is there is an error, or is built again. It
@@ -92,30 +89,9 @@ func (m machine) build(until context.Context, replace bool) error {
 	if err != nil {
 		return err
 	}
-	image := "base: template:_images/" + r.image
-	if strings.Contains(r.image, "://") {
-		image = "images: [{location: " + r.image + "}]"
-	}
-	config, limit, options := fmt.Sprintf(template, image), "10m", m.screenOptions()
-	root := "sudo env"
-	for _, v := range os.Environ() { // a script can have its own options
-		if strings.HasPrefix(v, "NIWA_") {
-			root += " " + quote(v)
-		}
-	}
-	root += " bash -eu"
-	if m.windows() {
-		if r.image, err = filepath.Abs(os.Getenv("NIWA_WINDOWS_ISO")); err != nil {
-			return err
-		}
-		if i, err := os.Stat(r.image); err != nil || i.IsDir() {
-			return errors.New("set NIWA_WINDOWS_ISO to the path of the Windows installer, see " + docs + "windows.md")
-		}
-		if runtime.GOARCH != "arm64" {
-			return errors.New("the windows machine is Windows for ARM, and this computer has an x86-64 processor, so niwa cannot run it yet")
-		}
-		config, limit, options = fmt.Sprintf(windowsTemplate, r.image), "60m", windowsInstall
-		root = windowsScript
+	how, err := m.guest().plan(&r)
+	if err != nil {
+		return err
 	}
 	if err := errors.Join(hostReady(), qemuSaves()); err != nil {
 		return err
@@ -135,12 +111,12 @@ func (m machine) build(until context.Context, replace bool) error {
 		return err
 	}
 	defer os.Remove(f.Name())
-	_, err = f.WriteString(config)
+	_, err = f.WriteString(how.config)
 	if err := errors.Join(err, f.Close()); err != nil {
 		return err
 	}
-	if m.windows() {
-		go m.watchInstaller()
+	if how.watch != nil {
+		go how.watch()
 	}
 	parts := slices.Clone(r.parts)
 	if regexp.MustCompile(`(?m)^[^#\n]`).MatchString(r.script) { // fedora is only its parts
@@ -148,12 +124,8 @@ func (m machine) build(until context.Context, replace bool) error {
 	}
 	step, steps := 0, len(parts)+2 // it also starts, and saves
 	number := func() string { step++; return fmt.Sprintf("%d/%d", step, steps) }
-	what := "starting " + r.image
-	if m.windows() {
-		what = "installing Windows"
-	}
-	stop := m.progress(number(), what)
-	err = m.firstBoot(until, options, limit, f.Name())
+	stop := m.progress(number(), how.step, how.download)
+	err = m.firstBoot(until, how.options, how.limit, f.Name())
 	stop()
 	if err != nil {
 		return err
@@ -183,12 +155,8 @@ func (m machine) build(until context.Context, replace bool) error {
 			what = "setting up the rest of " + name
 		}
 		var log bytes.Buffer
-		stop := m.progress(number(), what)
-		var in io.Reader = strings.NewReader(script)
-		if m.windows() {
-			in = windowsInput(script)
-		}
-		err := m.ssh(root, in, &log, &log)
+		stop := m.progress(number(), what, "")
+		err := m.guest().setUp(script, &log)
 		stop()
 		if err != nil {
 			return fmt.Errorf("%s failed in %s: %w\n%s", m, name, err, tail(log.Bytes(), 20))
@@ -222,25 +190,6 @@ func (m machine) build(until context.Context, replace bool) error {
 	return m.sign(sum)
 }
 
-// untilQuiet waits until the processors do almost nothing for 4 seconds, or for a minute.
-// What a desktop still does at the save, it does again after each reset. Hyprland draws
-// without a pause for its first 20 seconds.
-const untilQuiet = `busy() { awk '/^cpu /{print $2+$3+$4+$7+$8}' /proc/stat; }
-quiet=0
-for i in $(seq 30); do
-  was=$(busy); sleep 2
-  if [ $(($(busy) - was)) -lt 10 ]; then quiet=$((quiet + 1)); else quiet=0; fi
-  [ $quiet -lt 2 ] || exit 0
-done`
-
-// finished changes when finish does. ready then saves a machine again, without a new build.
-func (m machine) finished() string {
-	if m.windows() {
-		return "4"
-	}
-	return "2"
-}
-
 // finish boots a machine from its built disk, and saves it as "base".
 func (m machine) finish(r recipe, number string) error {
 	_, done := m.busy(number + "waiting until it is quiet, to save it")
@@ -249,20 +198,11 @@ func (m machine) finish(r recipe, number string) error {
 		return err
 	}
 	if r.desktop {
-		up, settle := m.waitFor(90*time.Second, "test -s /tmp/session.env"), 2*time.Second
-		if m.windows() {
-			up, settle = m.waitFor(3*time.Minute, windowsSession+"tasklist | findstr explorer.exe", m.inWindowsSession()...), 15*time.Second
-		}
-		if up != nil {
+		if m.guest().desktopUp() != nil {
 			return fmt.Errorf("the desktop never came up, look with: niwa shot %s", m)
 		}
-		time.Sleep(settle)
-		if m.windows() {
-			if err := errors.Join(m.hidePointer(), m.monitors("1"), m.openEdgeOnce(), m.quietWindows()); err != nil {
-				return err
-			}
-		} else {
-			_ = m.ssh(untilQuiet, nil, io.Discard, io.Discard) // a desktop that is never quiet works too
+		if err := m.guest().settle(); err != nil {
+			return err
 		}
 	}
 	return m.save("base")
@@ -279,7 +219,7 @@ func (m machine) sources() (sum, qemu string, err error) {
 		return "", "", err
 	}
 	h := sha256.New()
-	h.Write([]byte(template + windowsTemplate + strings.TrimSuffix(m.screenOptions(), windowsMouse) + r.script))
+	h.Write([]byte(template + windowsTemplate + strings.TrimSuffix(m.guest().screenOptions(), windowsMouse) + r.script))
 	for _, p := range r.parts {
 		b, err := readRecipe("parts/" + p + ".sh")
 		if err != nil {
@@ -325,7 +265,7 @@ func (m machine) sign(sum string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(m.signature(), []byte(sum+"\n"+qemu+"\n"+processor()+"\n"+m.finished()+"\n"), 0o644)
+	return os.WriteFile(m.signature(), []byte(sum+"\n"+qemu+"\n"+processor()+"\n"+m.guest().finished()+"\n"), 0o644)
 }
 
 // outdated says why the machine should be built again, or nothing. An older

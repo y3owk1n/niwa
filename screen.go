@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"image"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -55,10 +54,7 @@ func (m machine) dump(monitor int, path, format string) error {
 		return err
 	}
 	defer q.conn.Close()
-	card, head := "gpu0", monitor-1
-	if m.windows() {
-		card, head = fmt.Sprintf("gpu%d", monitor-1), 0
-	}
+	card, head := m.guest().card(monitor)
 	return q.do("screendump", map[string]any{"filename": path, "format": format, "device": card, "head": head})
 }
 
@@ -306,7 +302,7 @@ func (m machine) layout() []box {
 // askLayout lists the monitors that are on, the first one first.
 func (m machine) askLayout() (monitors []box, err error) {
 	for end := time.Now().Add(5 * time.Second); ; time.Sleep(200 * time.Millisecond) {
-		monitors, err = m.askLayoutOnce()
+		monitors, err = m.guest().layout()
 		if len(monitors) > 0 || errors.Is(err, errFrozen) {
 			return monitors, err
 		}
@@ -319,26 +315,16 @@ func (m machine) askLayout() (monitors []box, err error) {
 	}
 }
 
-func (m machine) askLayoutOnce() (monitors []box, err error) {
-	var out, errs bytes.Buffer
-	if m.windows() {
-		err = m.powershell(windowsLayout, &out)
-	} else {
-		err = m.ssh(inSession([]string{"timeout", "10", "/etc/niwa/layout"}), nil, &out, &errs)
-		if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && exit.ExitCode() == 124 {
-			return nil, fmt.Errorf("%w, look with: niwa shot %s", errFrozen, m)
-		}
-	}
-	if err != nil {
-		return nil, fmt.Errorf("%w\n%s", err, tail(errs.Bytes(), 5))
-	}
-	for line := range strings.Lines(out.String()) {
+// boxes reads a line with X Y WIDTH HEIGHT for each monitor, and on Windows also the scale
+// of the first one.
+func boxes(lines string) (monitors []box) {
+	for line := range strings.Lines(lines) {
 		var b box
 		if n, _ := fmt.Sscan(line, &b.X, &b.Y, &b.W, &b.H, &b.First); n >= 4 {
 			monitors = append(monitors, b)
 		}
 	}
-	return monitors, nil
+	return monitors
 }
 
 // listMonitors prints X Y WIDTH HEIGHT SCALE of each monitor that is on. A pixel
@@ -404,12 +390,7 @@ func (m machine) screen(monitor int, args []string) error {
 		}
 		w, h = p.w, p.h
 	}
-	if m.windows() {
-		err = m.windowsScreen(monitor, w, h, factor)
-	} else {
-		err = m.desktopScript("screen", strconv.Itoa(w), strconv.Itoa(h), scale, fmt.Sprintf("Virtual-%d", monitor))
-	}
-	if err != nil {
+	if err := m.guest().resize(monitor, w, h, factor); err != nil {
 		if p, e := m.picture(monitor); e == nil && m.off(monitor, p) {
 			return m.offError(monitor)
 		}
@@ -428,32 +409,6 @@ func (m machine) screen(monitor int, args []string) error {
 			return fmt.Errorf("monitor %d of %s did not take %dx%d, it has %dx%d", monitor, m, w, h, p.w, p.h)
 		}
 	}
-}
-
-// monitors turns the second monitor on or off.
-func (m machine) monitors(count string) error {
-	if m.windows() {
-		return m.windowsMonitors(count)
-	}
-	if err := m.desktopScript("monitors", count); err != nil {
-		return err
-	}
-	// GNOME keeps the windows on a monitor for some seconds after it is gone.
-	for end := time.Now().Add(8 * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
-		if strconv.Itoa(len(m.layout())) == count {
-			return nil
-		}
-	}
-	return fmt.Errorf("the desktop of %s still has another number of monitors, look with: niwa monitors %s", m, m)
-}
-
-func (m machine) desktopScript(name string, args ...string) error {
-	file := "/etc/niwa/" + name
-	missing := fmt.Sprintf("niwa: %s %v", m, errNoDesktop)
-	if r, err := m.recipe(); err == nil && r.desktop {
-		missing = fmt.Sprintf("niwa: %s cannot do this, because its script does not write %s", m, file)
-	}
-	return m.run(append([]string{"sh", "-c", `[ -x "$1" ] || { echo "$0" >&2; exit 1; }; exec "$@"`, missing, file}, args...))
 }
 
 // A vnc is the live screen, and who watches it.
@@ -477,10 +432,8 @@ func (m machine) view() error {
 		return err
 	}
 	defer q.conn.Close()
-	if m.windows() { // a viewer sends places, which the mouse cannot take
-		if err := q.use(true); err != nil {
-			return err
-		}
+	if err := m.guest().viewed(q); err != nil {
+		return err
 	}
 	password := rand.Text()[:8] // VNC reads no more than 8 characters
 	if err := q.do("set_password", map[string]any{"protocol": "vnc", "password": password}); err != nil {

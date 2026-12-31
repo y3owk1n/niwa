@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -34,7 +33,7 @@ func (m machine) ready() error {
 	b, _ := os.ReadFile(m.signature()) // a build that was cut off has none
 	was := append(strings.Split(string(b), "\n"), "", "", "")
 	qemu, err := qemuVersion()
-	if err != nil || saved && was[1] == qemu && was[2] == processor() && was[3] == m.finished() {
+	if err != nil || saved && was[1] == qemu && was[2] == processor() && was[3] == m.guest().finished() {
 		return err
 	}
 	say(string(m), "niwa or QEMU changed since it was saved, so it is saved again")
@@ -170,9 +169,7 @@ func (m machine) save(tag string) error {
 func (m machine) reset(tag string) error {
 	var err error
 	if m.running() {
-		if m.windows() {
-			m.closeDesktop()
-		}
+		m.guest().leaving()
 		if err = m.lima("snapshot", "apply", string(m), "--tag", tag); err == nil {
 			err = m.tell("cont") // a save or a copy that was cut off leaves it paused
 		}
@@ -180,10 +177,8 @@ func (m machine) reset(tag string) error {
 		// The disk lost power when the machine stopped. Loading the state needs no
 		// boot from it, and is faster.
 		started := make(chan struct{})
-		if !m.windows() {
-			go m.markBooted(started)
-		}
-		err = m.boot(m.screenOptions()+" -loadvm "+quote(tag), "2m", string(m))
+		go m.guest().loading(started)
+		err = m.boot(m.guest().screenOptions()+" -loadvm "+quote(tag), "2m", string(m))
 		close(started)
 	}
 	if err != nil && notLoaded.MatchString(err.Error()) {
@@ -192,14 +187,7 @@ func (m machine) reset(tag string) error {
 	if err != nil {
 		return err
 	}
-	clock := fmt.Sprintf("sudo date -s @%d", time.Now().Unix())
-	if tag == "base" { // the new time would set off the system's own jobs, such as apt update, after each reset
-		clock = "sudo systemctl stop '*.timer'; " + clock
-	}
-	if m.windows() {
-		clock = time.Now().UTC().Format("date 01-02-2006 && time 15:04:05")
-	}
-	if err := m.waitFor(20*time.Second, clock); err != nil {
+	if err := m.waitFor(20*time.Second, m.guest().clock(time.Now(), tag)); err != nil {
 		return fmt.Errorf("%s does not answer after its reset (%w), look with: niwa shot %s", m, err, m)
 	}
 	return nil
@@ -207,24 +195,3 @@ func (m machine) reset(tag string) error {
 
 // notLoaded finds what QEMU says about a saved state that it cannot load.
 var notLoaded = regexp.MustCompile(`(?i)snapshot|vm state|savevm|section footer`)
-
-var bootID = regexp.MustCompile(`instance-id: (iid-[0-9]+)`)
-
-// markBooted tells Lima that a loaded machine is up. Lima gives each start a new
-// id and waits until the machine's boot writes it to a file, but a saved state
-// has the id of an older start. It repeats, because Lima writes the id and the
-// SSH port at some point after the start.
-func (m machine) markBooted(started <-chan struct{}) {
-	for {
-		if b, err := os.ReadFile(filepath.Join(m.dir(), "cidata.iso")); err == nil {
-			if id := bootID.FindSubmatch(b); id != nil {
-				_ = m.ssh("echo "+string(id[1])+" | sudo tee /run/lima-boot-done", nil, io.Discard, io.Discard)
-			}
-		}
-		select {
-		case <-started:
-			return
-		case <-time.After(200 * time.Millisecond):
-		}
-	}
-}

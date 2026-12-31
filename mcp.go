@@ -428,7 +428,7 @@ func (s *server) copy(ctx context.Context, r *mcp.CallToolRequest, in copyInput)
 		if err != nil {
 			return printed(ctx, output, err)
 		}
-		return answer("copied to " + t.folder(m) + ", which is on PATH"), nil
+		return answer("copied to " + m.guest().folder(t.Name) + ", which is on PATH"), nil
 	}, append([]string{"push", in.Machine}, files...))
 }
 
@@ -440,11 +440,7 @@ func (s *server) run(ctx context.Context, r *mcp.CallToolRequest, in runInput) (
 	if err := m.on(); err != nil {
 		return nil, err
 	}
-	command, script := []string{"bash", "-c", in.Command}, io.Reader(nil)
-	if m.windows() {
-		command = []string{"powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", readScript}
-		script = windowsInput(anyText(in.Command))
-	}
+	command, script := m.guest().script(in.Command)
 	return s.feed(ctx, r, script, func(_ context.Context, output string, err error) (*mcp.CallToolResult, error) {
 		code := 0
 		if exit := (*exec.ExitError)(nil); errors.As(err, &exit) {
@@ -474,15 +470,12 @@ func (s *server) open(ctx context.Context, r *mcp.CallToolRequest, in openInput)
 	if (in.Command == "") == (in.Page == "") {
 		return nil, errors.New("give either command or page")
 	}
-	args := []string{"app", "--wait", "20", in.Machine, "bash", "-c", in.Command}
-	switch {
-	case in.Page != "":
+	args := append([]string{"app", "--wait", "20", in.Machine}, m.guest().program(in.Command)...)
+	if in.Page != "" {
 		args = []string{"open", "--wait", "20", in.Machine, "--", in.Page}
 		if monitor == 2 {
 			args = append([]string{"open", "--monitor", "2"}, args[1:]...)
 		}
-	case m.windows():
-		args = append(args[:4], words(in.Command)...)
 	}
 	return s.niwa(ctx, r, func(_ context.Context, output string, err error) (*mcp.CallToolResult, error) {
 		out, lookErr := s.shown(m, monitor, output, err)
