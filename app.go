@@ -61,6 +61,24 @@ func (m machine) open(page string, monitor int) error {
 	return m.guest().browse(to.String(), monitor)
 }
 
+// printLog prints the output of the last app, or says why there is none.
+func (m machine) printLog() error {
+	if err := m.on(); err != nil {
+		return err
+	}
+	app, _, log, err := m.guest().logSince(context.Background(), "", 0)
+	if err != nil {
+		return err
+	}
+	if app == "" {
+		say("", "no app started on %s since its reset, start one with: niwa app %s PROGRAM", m, m)
+	} else if len(log) == 0 {
+		say("", "the last app on %s printed nothing", m)
+	}
+	_, err = os.Stdout.Write(log)
+	return err
+}
+
 // appLog is the output of the last app, or nothing.
 func (m machine) appLog() []byte {
 	stop, cancel := context.WithTimeout(context.Background(), 10*time.Second) // the app can freeze the machine
