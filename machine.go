@@ -102,19 +102,62 @@ func (m machine) limaUntil(stop context.Context, options string, args ...string)
 	if err == nil {
 		return nil
 	}
-	err = fmt.Errorf("limactl %s: %w\n%s", strings.Join(args, " "), err, tail(out, 15))
+	why := limaSaid(err, out).Error()
 	if options != "" {
-		err = fmt.Errorf("%w%s", err, m.qemuSaid())
+		if said := m.qemuSaid(); said != "" && strings.HasPrefix(why, "exiting, status=") { // only Lima's own state
+			why = said
+		} else if said != "" {
+			why += "\n" + said
+		}
 	}
-	return err
+	return fmt.Errorf("%s: limactl %s: %s", m, args[0], why)
+}
+
+// limaPrints returns what limactl prints.
+func limaPrints(args ...string) (string, error) {
+	var out, log bytes.Buffer
+	c := limactl(args...)
+	c.Stdout, c.Stderr = &out, &log
+	if err := c.Run(); err != nil {
+		return "", limaSaid(err, log.Bytes())
+	}
+	return out.String(), nil
+}
+
+var (
+	limaError    = regexp.MustCompile(`(?m)^time=\S+ level=(?:fatal|error) msg=(".*"|\S+)`)
+	limaDownload = regexp.MustCompile("(?s)^failed to download `([^`]+)`: (?:Get \"[^\"]*\": )?(.*)")
+)
+
+// limaSaid is why limactl failed. Its log also has a lot that is no reason.
+func limaSaid(err error, log []byte) error {
+	if errors.Is(err, exec.ErrNotFound) {
+		return errors.New("niwa needs Lima, and there is no limactl on your PATH")
+	}
+	var why []string
+	for _, l := range limaError.FindAllSubmatch(log, -1) {
+		text, bad := strconv.Unquote(string(l[1]))
+		if bad != nil {
+			text = string(l[1])
+		}
+		if d := limaDownload.FindStringSubmatch(text); d != nil {
+			text = fmt.Sprintf("could not download %s: %s\ncheck your connection, then try again", d[1], d[2])
+		}
+		why = append(why, text)
+	}
+	if why == nil {
+		return fmt.Errorf("%w\n%s", err, tail(log, 15))
+	}
+	return errors.New(strings.Join(why, "\n"))
 }
 
 // qemuSaid is why the last start failed. Lima keeps what QEMU wrote, and its own last
 // words, in a log only. Those words can come a moment after limactl ends.
-func (m machine) qemuSaid() (lines string) {
+func (m machine) qemuSaid() string {
+	var lines []string
 	for range 20 {
 		b, _ := os.ReadFile(filepath.Join(m.dir(), "ha.stderr.log"))
-		lines = ""
+		lines = nil
 		for line := range bytes.Lines(b) {
 			var l struct{ Level, Msg string }
 			if json.Unmarshal(line, &l) != nil {
@@ -122,15 +165,15 @@ func (m machine) qemuSaid() (lines string) {
 			}
 			said, ok := strings.CutPrefix(l.Msg, "qemu[stderr]: ")
 			if ok || l.Level == "fatal" {
-				lines += "\n" + said
+				lines = append(lines, said)
 			}
 			if l.Level == "fatal" {
-				return lines
+				return strings.Join(lines, "\n")
 			}
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	return lines
+	return strings.Join(lines, "\n")
 }
 
 // known returns an error for a name that no machine has.
@@ -1119,15 +1162,11 @@ func (m machine) lastUse() (last time.Time) {
 
 // tags names the saved states.
 func (m machine) tags() ([]string, error) {
-	out, err := limactl("snapshot", "list", string(m), "--quiet").Output()
+	out, err := limaPrints("snapshot", "list", string(m), "--quiet")
 	if err != nil {
-		var exit *exec.ExitError
-		if errors.As(err, &exit) {
-			err = fmt.Errorf("%w\n%s", err, tail(exit.Stderr, 5))
-		}
-		return nil, fmt.Errorf("list the saved states of %s: %w", m, err)
+		return nil, fmt.Errorf("%s: cannot read its saved states: %w", m, err)
 	}
-	return strings.Fields(string(out)), nil
+	return strings.Fields(out), nil
 }
 
 // reset puts the machine back to a saved state, and its clock to now.
@@ -1534,12 +1573,12 @@ func status() (names []machine, state map[machine]string, err error) {
 	if _, err := os.Stat(filepath.Join(home(), "lima")); errors.Is(err, fs.ErrNotExist) {
 		return nil, nil, nil
 	}
-	out, err := limactl("list", "--format", "{{.Name}}\t{{.Status}}").Output()
+	out, err := limaPrints("list", "--format", "{{.Name}}\t{{.Status}}")
 	if err != nil {
-		return nil, nil, fmt.Errorf("list the machines: %w", err)
+		return nil, nil, fmt.Errorf("cannot list the machines: %w", err)
 	}
 	state = map[machine]string{}
-	for line := range strings.Lines(string(out)) {
+	for line := range strings.Lines(out) {
 		name, s, _ := strings.Cut(strings.TrimSpace(line), "\t")
 		names = append(names, machine(name))
 		state[machine(name)] = s
