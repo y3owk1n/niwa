@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	_ "embed"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -172,28 +173,11 @@ func windowsApp(args []string, log string) (command, script string, err error) {
 		return "", "", err
 	}
 	file := `C:\Users\lab\AppData\Local\Temp\niwa-` + rand.Text() + ".js"
-	return windowsSession + "more > " + file + " & cscript //nologo " + file, "var command = " + jscriptString(program) + ", log = " + jscriptString(log) + windowsAppScript, nil
+	return windowsSession + "more > " + file + " & cscript //nologo " + file, "var command = " + jscriptString(program) + ", log = " + jscriptString(log) + ";\n" + windowsAppScript, nil
 }
 
-const windowsAppScript = `, exit = "";
-var files = new ActiveXObject("Scripting.FileSystemObject");
-files.DeleteFile(WScript.ScriptFullName);
-if (!log) {
-  log = "C:\\Users\\lab\\app.log";
-  try { files.DeleteFile(log) } catch (e) {}
-  if (files.FileExists(log)) log = "C:\\Users\\lab\\app-" + new Date().getTime() + ".log"; // another program has it open
-  var name = files.CreateTextFile("C:\\niwa\\app-log", true); name.Write(log); name.Close();
-  var now = new Date().getTime(), id = files.CreateTextFile("C:\\niwa\\app-id", true); id.WriteLine(now); id.Close();
-  exit = " & call echo %^errorlevel% > C:\\niwa\\app-exit-" + now; // call reads the code after the command
-}
-var wmi = GetObject("winmgmts:root\\cimv2"), hidden = wmi.Get("Win32_ProcessStartup").SpawnInstance_();
-hidden.ShowWindow = 0;
-var process = wmi.Get("Win32_Process"), start = process.Methods_("Create").InParameters.SpawnInstance_();
-start.CommandLine = "cmd /c (" + command + ") > " + log + " 2>&1" + exit;
-start.CurrentDirectory = "C:\\Users\\lab";
-start.ProcessStartupInformation = hidden;
-WScript.Quit(process.ExecMethod_("Create", start).ReturnValue);
-`
+//go:embed windows/app.js
+var windowsAppScript string
 
 // jscriptString writes a string for a script in any encoding.
 func jscriptString(s string) string {
@@ -223,20 +207,14 @@ const windowsForms = `[void][Reflection.Assembly]::LoadWithPartialName("System.W
 
 // windowsPixels has Windows answer in pixels, as it does for a program that knows about
 // scales. Other programs get numbers that depend on the scale of the first monitor.
-const windowsPixels = `$pixels = Add-Type -PassThru -Name Pixels -Namespace Niwa -MemberDefinition @'
-[DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr kind);
-[DllImport("user32.dll")] public static extern IntPtr MonitorFromPoint(long point, int nearest);
-[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
-[DllImport("user32.dll")] public static extern bool SystemParametersInfoW(int action, int size, int[] value, int save);
-[DllImport("shcore.dll")] public static extern int GetDpiForMonitor(IntPtr monitor, int kind, out int x, out int y);
-'@
-[void]$pixels::SetThreadDpiAwarenessContext([IntPtr](-4))
-`
+
+//go:embed windows/pixels.ps1
+var windowsPixels string
 
 // windowsLayout also prints the scale of the first monitor, at the end of each line.
-const windowsLayout = windowsForms + windowsPixels + `$x = $y = 0
-[void]$pixels::GetDpiForMonitor($pixels::MonitorFromPoint(0, 1), 0, [ref]$x, [ref]$y)
-[System.Windows.Forms.Screen]::AllScreens | Sort-Object Primary -Descending | ForEach-Object { $b = $_.Bounds; "$($b.X) $($b.Y) $($b.Width) $($b.Height) $($x / 96)" }`
+
+//go:embed windows/layout.ps1
+var windowsLayout string
 
 func (w windows) resize(monitor, width, height int, scale float64) error {
 	var refused bytes.Buffer
@@ -251,108 +229,12 @@ func (w windows) resize(monitor, width, height int, scale float64) error {
 
 // windowsSize has no documented way to set the scale. The kinds -3 and -4 are what the
 // settings of Windows use. They count steps from the scale that Windows recommends.
-const windowsSize = `$ErrorActionPreference = 'Stop'
-Add-Type -TypeDefinition @'
-using System;
-using System.Collections.Generic;
-using System.Runtime.InteropServices;
-using System.Text;
-public static class Niwa {
-  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-  struct Mode {
-    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string device;
-    public short spec, driver, size, extra;
-    public int fields, x, y, orientation, output;
-    public short color, duplex, resolution, option, collate;
-    [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string form;
-    public short pixels;
-    public int bits, w, h, flags, hertz, icm, intent, media, dither, reserved1, reserved2, panningW, panningH;
-  }
-  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettingsW(string device, int n, ref Mode mode);
-  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int ChangeDisplaySettingsExW(string device, ref Mode mode, IntPtr window, int flags, IntPtr param);
-  [DllImport("user32.dll")] static extern int GetDisplayConfigBufferSizes(int flags, out int paths, out int modes);
-  [DllImport("user32.dll")] static extern int QueryDisplayConfig(int flags, ref int paths, byte[] path, ref int modes, byte[] mode, IntPtr topology);
-  [DllImport("user32.dll")] static extern int DisplayConfigGetDeviceInfo(byte[] packet);
-  [DllImport("user32.dll")] static extern int DisplayConfigSetDeviceInfo(byte[] packet);
 
-  static readonly int[] scales = { 100, 125, 150, 175, 200, 225, 250, 300, 350, 400, 450, 500 };
+//go:embed windows/size.ps1
+var windowsSize string
 
-  static void Must(int code, string what) {
-    if (code != 0) throw new Exception("Windows did not " + what + ": " + code);
-  }
-
-  static Mode Read(string device, int n) {
-    var mode = new Mode();
-    mode.size = (short)Marshal.SizeOf(typeof(Mode));
-    if (!EnumDisplaySettingsW(device, n, ref mode)) mode.w = 0;
-    return mode;
-  }
-
-  static void Resize(string device, int w, int h) {
-    var mode = Read(device, -1);
-    if (mode.w == w && mode.h == h) return;
-    mode.w = w;
-    mode.h = h;
-    mode.fields = 0x180000;
-    Must(ChangeDisplaySettingsExW(device, ref mode, IntPtr.Zero, 1, IntPtr.Zero), "take the size");
-  }
-
-  static byte[] Packet(int kind, int size, byte[] paths, int at) {
-    var packet = new byte[size];
-    BitConverter.GetBytes(kind).CopyTo(packet, 0);
-    BitConverter.GetBytes(size).CopyTo(packet, 4);
-    Array.Copy(paths, at, packet, 8, 12);
-    return packet;
-  }
-
-  // Returns the scales that the monitor can have, or null when it took this one.
-  static string Scale(string device, int percent) {
-    int count, modes;
-    Must(GetDisplayConfigBufferSizes(2, out count, out modes), "list its monitors");
-    var paths = new byte[72 * count];
-    Must(QueryDisplayConfig(2, ref count, paths, ref modes, new byte[64 * modes], IntPtr.Zero), "list its monitors");
-    for (int at = 0; at < 72 * count; at += 72) {
-      var name = Packet(1, 84, paths, at);
-      Must(DisplayConfigGetDeviceInfo(name), "name a monitor");
-      if (Encoding.Unicode.GetString(name, 20, 64).TrimEnd('\0') != device) continue;
-      var get = Packet(-3, 32, paths, at);
-      Must(DisplayConfigGetDeviceInfo(get), "tell the scale");
-      int min = BitConverter.ToInt32(get, 20), max = BitConverter.ToInt32(get, 28);
-      int want = Array.IndexOf(scales, percent) + min;
-      if (want < min || want > max) {
-        var can = new List<string>();
-        for (int i = 0; i <= max - min && i < scales.Length; i++) can.Add((scales[i] / 100.0).ToString());
-        return string.Join(" ", can);
-      }
-      var set = Packet(-4, 24, paths, at);
-      BitConverter.GetBytes(want).CopyTo(set, 20);
-      Must(DisplayConfigSetDeviceInfo(set), "take the scale");
-      return null;
-    }
-    throw new Exception("Windows does not list " + device);
-  }
-
-  public static string Set(string device, int w, int h, int percent) {
-    var sizes = new List<string>();
-    for (int n = 0; ; n++) {
-      var mode = Read(device, n);
-      if (mode.w == 0) break;
-      string size = mode.w + "x" + mode.h;
-      if (!sizes.Contains(size)) sizes.Add(size);
-    }
-    if (!sizes.Contains(w + "x" + h)) return "Windows takes only these sizes: " + string.Join(" ", sizes);
-    var old = Read(device, -1);
-    Resize(device, w, h);
-    string can = Scale(device, percent);
-    if (can == null) return null;
-    Resize(device, old.w, old.h);
-    return "Windows takes only these scales at " + w + "x" + h + ": " + can;
-  }
-}
-'@
-$screens = @([System.Windows.Forms.Screen]::AllScreens | Sort-Object Primary -Descending)
-if ($screens.Count -lt $monitor) { throw "monitor $monitor is off" }
-[Niwa]::Set($screens[$monitor - 1].DeviceName, $w, $h, $percent)`
+//go:embed windows/monitors.ps1
+var windowsMonitors string
 
 // setMonitors turns the second monitor on or off, and waits for Windows to
 // do it. One script does both, because PowerShell takes a second to start.
@@ -361,13 +243,7 @@ func (w windows) setMonitors(count string) error {
 	if count == "2" {
 		mode = "/extend"
 	}
-	return w.powershell(windowsForms+"DisplaySwitch.exe "+mode+`
-foreach ($i in 1..100) {
-  if ([System.Windows.Forms.SystemInformation]::MonitorCount -eq `+count+`) { exit 0 }
-  Start-Sleep -Milliseconds 100
-}
-[Console]::Error.WriteLine("the number of monitors did not change to `+count+`")
-exit 1`, io.Discard)
+	return w.powershell("$count, $mode = "+count+", '"+mode+"'\n"+windowsForms+windowsMonitors, io.Discard)
 }
 
 const edge = `C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`
@@ -416,15 +292,8 @@ func (w windows) hidePointer() error {
 	return w.asAdmin("move the pointer to the graphics card", windowsPointer)
 }
 
-const windowsPointer = `$ProgressPreference = 'SilentlyContinue'
-$ErrorActionPreference = 'Stop'
-foreach ($card in Get-PnpDevice -Class Display -Status OK) {
-  $key = (Get-PnpDeviceProperty -InstanceId $card.InstanceId -KeyName DEVPKEY_Device_Driver).Data
-  Set-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Class\$key" HWCursor 1
-  pnputil /restart-device $card.InstanceId | Out-Null
-  if ($LASTEXITCODE) { throw "the graphics card did not restart: $LASTEXITCODE" }
-}
-Start-Sleep 3`
+//go:embed windows/pointer.ps1
+var windowsPointer string
 
 // quiet turns off what Windows does by itself, and waits until it is quiet. A reset
 // sets the clock forward, and every job that was due since the save would start at once.
@@ -433,66 +302,13 @@ func (w windows) quiet() error {
 	return w.asAdmin("turn off the jobs of Windows", windowsQuiet)
 }
 
-const windowsQuiet = `$ProgressPreference = $WarningPreference = 'SilentlyContinue'
-$ErrorActionPreference = 'Stop'
-$off = 'Get-ScheduledTask | Where-Object TaskName -notlike niwa-* | Disable-ScheduledTask -ErrorAction SilentlyContinue'
-Register-ScheduledTask niwa-quiet -User SYSTEM -RunLevel Highest -Force -Action (New-ScheduledTaskAction -Execute powershell.exe -Argument "-NoProfile -Command $off") | Out-Null
-Start-ScheduledTask niwa-quiet
-do { Start-Sleep 1 } while ((Get-ScheduledTask niwa-quiet).State -ne 'Ready')
-Unregister-ScheduledTask niwa-quiet -Confirm:$false
-# Windows starts its update service again after a while. With the policy it does nothing then.
-$policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU'
-New-Item -Force $policy | Out-Null
-Set-ItemProperty $policy NoAutoUpdate 1
-foreach ($name in 'UsoSvc', 'wuauserv', 'edgeupdate', 'edgeupdatem') {
-  Set-Service $name -StartupType Disabled
-  Stop-Service $name -Force -ErrorAction SilentlyContinue
-}
-Get-Process MicrosoftEdgeUpdate, MoUsoCoreWorker -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-Set-MpPreference -ScanScheduleDay Never -RemediationScheduleDay Never -SignatureScheduleDay Never -SignatureUpdateInterval 0 -SignatureUpdateCatchupInterval 0 -DisableCatchupQuickScan $true -DisableCatchupFullScan $true
-# Defender would get its newest version from the internet, seven minutes after each reset, and
-# start again. It now looks only in shared folders, and there is none.
-Set-MpPreference -SignatureFallbackOrder FileShares
-# Defender holds a new program for up to 18 seconds, until a server of Microsoft answers. After
-# a reset, each program is new again.
-Set-MpPreference -MAPSReporting Disabled -SubmitSamplesConsent NeverSend -DisableBlockAtFirstSeen $true
-# OneDrive and the tips of Windows open over the program of a check, and take its focus.
-Get-Process OneDrive, OneDrive.Sync.Service -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
-Remove-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run OneDrive -ErrorAction SilentlyContinue
-$policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\OneDrive'
-New-Item -Force $policy | Out-Null
-Set-ItemProperty $policy DisableFileSyncNGSC 1
-$tips = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager'
-foreach ($name in 'SoftLandingEnabled', 'SystemPaneSuggestionsEnabled', 'SilentInstalledAppsEnabled', 'SubscribedContent-338389Enabled') { Set-ItemProperty $tips $name 0 }
-$setup = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement'
-if (!(Test-Path $setup)) { New-Item $setup | Out-Null }
-Set-ItemProperty $setup ScoobeSystemSettingEnabled 0
-$quiet = 0
-foreach ($i in 1..60) {
-  Start-Sleep 2
-  $busy = (Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'").PercentProcessorTime
-  if ($busy -lt 10) { $quiet++ } else { $quiet = 0 }
-  if ($quiet -ge 3) { break }
-}
-# A reset loads all memory that is not zero. This empties the cache for files, and Windows
-# then writes zeros over the free memory.
-$system = Add-Type -PassThru -Name Memory -Namespace Niwa -MemberDefinition @'
-[DllImport("ntdll.dll")] public static extern int NtSetSystemInformation(int kind, ref int command, int size);
-[DllImport("ntdll.dll")] public static extern int RtlAdjustPrivilege(int privilege, bool on, bool thread, out bool was);
-'@
-$was = $false
-[void]$system::RtlAdjustPrivilege(13, $true, $false, [ref]$was) # SeProfileSingleProcessPrivilege
-foreach ($command in 3, 4) { # write what changed to the disk, then empty the cache
-  $result = $system::NtSetSystemInformation(80, [ref]$command, 4)
-  if ($result) { throw "Windows does not empty its cache: $result" }
-}
-Start-Sleep 15
-exit 0`
+//go:embed windows/quiet.ps1
+var windowsQuiet string
 
 // placePointer puts the pointer on a pixel of the second monitor, and returns its scale.
 func (w windows) placePointer(x, y int) (scale float64, err error) {
 	var out bytes.Buffer
-	if err := w.powershell(fmt.Sprintf(windowsPlace, x, y), &out); err != nil {
+	if err := w.powershell(fmt.Sprintf("$x, $y = %d, %d\n", x, y)+windowsForms+windowsPixels+windowsPlace, &out); err != nil {
 		return 0, err
 	}
 	_, err = fmt.Sscan(out.String(), &scale)
@@ -500,14 +316,9 @@ func (w windows) placePointer(x, y int) (scale float64, err error) {
 }
 
 // windowsPlace also turns off that a fast mouse goes further.
-const windowsPlace = `$ErrorActionPreference = 'Stop'
-` + windowsForms + windowsPixels + `[void]$pixels::SystemParametersInfoW(4, 0, [int[]](0, 0, 0), 0) # SPI_SETMOUSE
-$s = [System.Windows.Forms.Screen]::AllScreens | Where-Object { !$_.Primary }
-if (!$s) { throw 'the second monitor is off' }
-$x, $y = ($s.Bounds.X + %d), ($s.Bounds.Y + %d)
-[void]$pixels::SetCursorPos($x, $y)
-[void]$pixels::GetDpiForMonitor($pixels::MonitorFromPoint(([long]$y -shl 32) + $x, 2), 0, [ref]$x, [ref]$y)
-$x / 96`
+
+//go:embed windows/place.ps1
+var windowsPlace string
 
 func (w windows) plan(r *recipe) (p plan, err error) {
 	if r.image, err = filepath.Abs(os.Getenv("NIWA_WINDOWS_ISO")); err != nil {
@@ -645,7 +456,7 @@ func (w windows) card(monitor int) (device string, head int) {
 
 func (w windows) layout() ([]box, error) {
 	var out bytes.Buffer
-	err := w.powershell(windowsLayout, &out)
+	err := w.powershell(windowsForms+windowsPixels+windowsLayout, &out)
 	return boxes(out.String()), err
 }
 
