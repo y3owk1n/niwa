@@ -40,7 +40,7 @@ whose label you type. Try it by hand first, and then let
 
 Every check starts from a saved state, so it can delete, install, and configure anything.
 
-![rm -rf deletes the whole system of a KDE machine, and its icons disappear. niwa up brings everything back in about a second.](docs/demos/reset.gif)
+![rm -rf deletes the whole system of a KDE machine, and its menu shows boxes for letters. niwa up brings everything back in about a second.](docs/demos/reset.gif)
 
 ### Plug in a second monitor
 
@@ -51,13 +51,18 @@ Every check starts from a saved state, so it can delete, install, and configure 
 niwa presses keys, clicks, drags, and takes screenshots. Do it by hand, or from a script
 in any language.
 
-![niwa opens a text editor from the launcher of KDE Plasma, types a sentence, and drags the window.](docs/demos/terminal.gif)
+![niwa opens a text editor from the launcher of KDE Plasma, clicks New File by its text, types a sentence, and drags the window.](docs/demos/terminal.gif)
 
 ### Let an AI test for you
 
 An AI app can start a desktop, copy your program in, click through it, and look at the
-screen. niwa has a server for the Model Context Protocol, and a guide for an AI that has
-only a shell. [Let an AI use niwa](docs/ai.md) shows how to connect one.
+screen. Here a small model gets a to-do list with a bug, and finds it.
+
+![An AI copies a page to GNOME, opens it, adds three items, and deletes the first one. The last one disappears. The AI reports the bug and the line that causes it.](docs/demos/ai.gif)
+
+The terminal lists each call of the AI. niwa has a server for the Model Context Protocol,
+and a guide for an AI that has only a shell. [Let an AI use niwa](docs/ai.md) shows how to
+connect one.
 
 ## Requirements
 
