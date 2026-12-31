@@ -1162,6 +1162,9 @@ func (m machine) lastUse() (last time.Time) {
 
 // tags names the saved states.
 func (m machine) tags() ([]string, error) {
+	if _, err := os.Stat(filepath.Join(m.dir(), "disk")); errors.Is(err, fs.ErrNotExist) {
+		return nil, nil // the download of its image failed
+	}
 	out, err := limaPrints("snapshot", "list", string(m), "--quiet")
 	if err != nil {
 		return nil, fmt.Errorf("%s: cannot read its saved states: %w", m, err)
