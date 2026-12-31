@@ -439,6 +439,9 @@ foreach ($name in 'UsoSvc', 'wuauserv', 'edgeupdate', 'edgeupdatem') {
 }
 Get-Process MicrosoftEdgeUpdate, MoUsoCoreWorker -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Set-MpPreference -ScanScheduleDay Never -RemediationScheduleDay Never -SignatureScheduleDay Never -SignatureUpdateInterval 0 -SignatureUpdateCatchupInterval 0 -DisableCatchupQuickScan $true -DisableCatchupFullScan $true
+# Defender would get its newest version from the internet, seven minutes after each reset, and
+# start again. It now looks only in shared folders, and there is none.
+Set-MpPreference -SignatureFallbackOrder FileShares
 # Defender holds a new program for up to 18 seconds, until a server of Microsoft answers. After
 # a reset, each program is new again.
 Set-MpPreference -MAPSReporting Disabled -SubmitSamplesConsent NeverSend -DisableBlockAtFirstSeen $true
