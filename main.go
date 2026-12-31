@@ -234,12 +234,16 @@ func commands() *cobra.Command {
 		checks,
 		locked(reserved, "up MACHINE", "Build the tool, reset the machine, and copy the tool in", up),
 		onMachine("push MACHINE [FILE...]", "Copy the tool in again, or other files", func(m machine, files []string) error {
-			t, err := loadTool()
+			if len(files) == 0 {
+				t, err := loadTool()
+				if err != nil {
+					return err
+				}
+				return t.push(m)
+			}
+			t, err := anyTool()
 			if err != nil {
 				return err
-			}
-			if len(files) == 0 {
-				return t.push(m)
 			}
 			for i := range files {
 				if files[i], err = filepath.Abs(files[i]); err != nil {

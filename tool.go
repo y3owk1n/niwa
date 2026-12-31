@@ -34,6 +34,15 @@ type tool struct {
 
 var errNoTool = errors.New("no niwa.toml in this folder or above it, write one with: niwa init")
 
+// anyTool is for files that need no niwa.toml. Without one, they go to a folder of their own.
+func anyTool() (*tool, error) {
+	t, err := loadTool()
+	if errors.Is(err, errNoTool) {
+		return &tool{Name: "files"}, nil
+	}
+	return t, err
+}
+
 func loadTool() (*tool, error) {
 	dir, err := os.Getwd()
 	if err != nil {
