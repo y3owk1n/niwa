@@ -205,11 +205,18 @@ const windowsForms = `[void][Reflection.Assembly]::LoadWithPartialName("System.W
 
 // windowsPixels has Windows answer in pixels, as it does for a program that knows about
 // scales. Other programs get numbers that depend on the scale of the first monitor.
-const windowsPixels = `$user = Add-Type -PassThru -Name Pixels -Namespace Niwa -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr kind);'
-[void]$user::SetThreadDpiAwarenessContext([IntPtr](-4))
+const windowsPixels = `$pixels = Add-Type -PassThru -Name Pixels -Namespace Niwa -MemberDefinition @'
+[DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr kind);
+[DllImport("user32.dll")] public static extern IntPtr MonitorFromPoint(long point, int nearest);
+[DllImport("shcore.dll")] public static extern int GetDpiForMonitor(IntPtr monitor, int kind, out int x, out int y);
+'@
+[void]$pixels::SetThreadDpiAwarenessContext([IntPtr](-4))
 `
 
-const windowsLayout = windowsForms + windowsPixels + `[System.Windows.Forms.Screen]::AllScreens | Sort-Object Primary -Descending | ForEach-Object { $b = $_.Bounds; "$($b.X) $($b.Y) $($b.Width) $($b.Height)" }`
+// windowsLayout also prints the scale of the first monitor, at the end of each line.
+const windowsLayout = windowsForms + windowsPixels + `$x = $y = 0
+[void]$pixels::GetDpiForMonitor($pixels::MonitorFromPoint(0, 1), 0, [ref]$x, [ref]$y)
+[System.Windows.Forms.Screen]::AllScreens | Sort-Object Primary -Descending | ForEach-Object { $b = $_.Bounds; "$($b.X) $($b.Y) $($b.Width) $($b.Height) $($x / 96)" }`
 
 func (m machine) windowsScreen(monitor, w, h int, scale float64) error {
 	var refused bytes.Buffer

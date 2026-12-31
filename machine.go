@@ -1106,7 +1106,8 @@ func (m machine) open(page string, monitor int) error {
 	if m.windows() {
 		args := []string{edge, "--no-first-run", "--start-maximized"}
 		if all := m.layout(); monitor > 0 && monitor <= len(all) { // it goes where its last window was
-			args = append(args, fmt.Sprintf("--window-position=%.0f,%.0f", all[monitor-1].X, all[monitor-1].Y))
+			at := all[monitor-1] // Edge counts in units of the first monitor's scale
+			args = append(args, fmt.Sprintf("--window-position=%.0f,%.0f", at.X/at.First, at.Y/at.First))
 		}
 		command, script, err := windowsApp(append(args, to.String()), "nul")
 		if err != nil {

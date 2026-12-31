@@ -1,7 +1,7 @@
 #!/bin/bash
 # The monitors take their sizes, and stay side by side.
 set -euo pipefail
-m=$1; kind=${NIWA_RECIPE:-$m}
+m=$1; kind=${NIWA_RECIPE:-$m}; . "$(dirname "$0")/../lib.sh"
 size=1280x800
 [ "$kind" != windows ] || size=1680x1050 # Windows does not list the other one
 beside() { # WHEN
@@ -17,3 +17,7 @@ niwa screen "$m" $size 1.25 --monitor 2
 beside "after a new size for the second one"
 niwa screen "$m" 1920x1200
 beside "after a new size for the first one"
+[ "$kind" = windows ] || exit 0
+niwa screen "$m" 3840x2160 2 # Edge gets its place in units of this scale
+niwa open "$m" page.html --monitor 2
+press_button 2
