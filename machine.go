@@ -77,8 +77,8 @@ func (m machine) exists() bool {
 const docs = "https://github.com/y3owk1n/niwa/blob/main/docs/"
 
 // limactl comes from PATH, and finds QEMU there too.
-func limactl(args ...string) *exec.Cmd {
-	c := exec.Command("limactl", args...)
+func limactl(stop context.Context, args ...string) *exec.Cmd {
+	c := exec.CommandContext(stop, "limactl", args...)
 	c.Env = append(os.Environ(), "LIMA_HOME="+filepath.Join(home(), "lima"))
 	return c
 }
@@ -92,8 +92,7 @@ func (m machine) limaQEMU(options string, args ...string) error {
 }
 
 func (m machine) limaUntil(stop context.Context, options string, args ...string) error {
-	c := limactl(append([]string{"--tty=false"}, args...)...)
-	defer context.AfterFunc(stop, func() { _ = c.Process.Kill() })()
+	c := limactl(stop, append([]string{"--tty=false"}, args...)...)
 	if options != "" {
 		if err := hostReady(); err != nil {
 			return err
@@ -118,7 +117,7 @@ func (m machine) limaUntil(stop context.Context, options string, args ...string)
 // limaPrints returns what limactl prints.
 func limaPrints(args ...string) (string, error) {
 	var out, log bytes.Buffer
-	c := limactl(args...)
+	c := limactl(context.Background(), args...)
 	c.Stdout, c.Stderr = &out, &log
 	if err := c.Run(); err != nil {
 		return "", limaSaid(err, log.Bytes())
@@ -213,7 +212,7 @@ func (m machine) built() (bool, error) {
 }
 
 func (m machine) running() bool {
-	out, _ := limactl("list", "--format", "{{.Status}}", string(m)).Output()
+	out, _ := limactl(context.Background(), "list", "--format", "{{.Status}}", string(m)).Output()
 	return strings.TrimSpace(string(out)) == "Running"
 }
 
@@ -241,14 +240,14 @@ func (m machine) bootUntil(stop context.Context, options, limit string, instance
 
 // firstBoot also downloads the image. It changes to Fedora's main server when a mirror is
 // so slow that the download would take hours.
-func (m machine) firstBoot(options, limit, config string) error {
-	slow, leave := context.WithCancel(context.Background())
+func (m machine) firstBoot(stop context.Context, options, limit, config string) error {
+	slow, leave := context.WithCancel(stop)
 	defer leave()
 	done := make(chan struct{})
 	go m.watchMirror(done, leave)
 	err := m.bootUntil(slow, options, limit, "--name", string(m), config)
 	close(done)
-	if slow.Err() == nil {
+	if slow.Err() == nil || stop.Err() != nil {
 		return err
 	}
 	file := filepath.Join(m.dir(), "lima.yaml")
@@ -457,9 +456,19 @@ func (m machine) create(again bool) error {
 	if done && !again {
 		return fmt.Errorf("%s exists, build it again with: niwa create --again %s", m, m)
 	}
-	err = m.build(done)
+	stop, ended := untilStopped()
+	defer ended()
+	off := context.AfterFunc(stop, func() { _ = m.discard() }) // which ends the step that runs
+	err = m.build(stop, done)
+	if off(); stop.Err() != nil {
+		_ = m.discard()
+		_ = m.lima("stop", "--force", string(m)) // Lima itself can still be starting it
+		err = errStopped
+	}
 	if back, backErr := m.bringBack(); backErr != nil {
 		return errors.Join(err, backErr)
+	} else if back && stop.Err() != nil {
+		return fmt.Errorf("%w, %s is back as it was", err, m)
 	} else if back {
 		return fmt.Errorf("%w\n%s is back as it was. To look at the machine that failed, run: niwa delete %s, then niwa create %s", err, m, m, m)
 	}
@@ -501,7 +510,7 @@ func (m machine) bringBack() (back bool, err error) {
 
 // build makes the machine and saves it, booted, as "base". A finished machine in
 // its place is set aside.
-func (m machine) build(replace bool) error {
+func (m machine) build(until context.Context, replace bool) error {
 	r, err := m.recipe()
 	if err != nil {
 		return err
@@ -567,7 +576,7 @@ func (m machine) build(replace bool) error {
 		what = "installing Windows"
 	}
 	stop := m.progress(number(), what)
-	err = m.firstBoot(options, limit, f.Name())
+	err = m.firstBoot(until, options, limit, f.Name())
 	stop()
 	if err != nil {
 		return err
@@ -1242,7 +1251,7 @@ func (m machine) waitFor(limit time.Duration, script string, opts ...string) err
 	opts = append(opts, "-o", "ConnectTimeout=5") // it tries again
 	for {
 		err := m.ssh(script, nil, io.Discard, io.Discard, opts...)
-		if err == nil || time.Now().After(end) {
+		if err == nil || time.Now().After(end) || m.on() != nil {
 			return err
 		}
 		time.Sleep(200 * time.Millisecond)

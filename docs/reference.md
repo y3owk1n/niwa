@@ -59,6 +59,8 @@ A build numbers its steps, such as `2/4 setting up linux`. While it downloads an
 says how much is done, how fast it goes, and how long it still takes. In a log, a step that
 takes long says so after 30 seconds, and then every minute.
 
+Ctrl+C ends a build and turns its machine off. With `--again`, the old machine comes back.
+
 Results go to stdout. Everything else goes to stderr, such as progress, errors, and what
 `start`, `reset`, `down`, `create`, and `delete` did.
 

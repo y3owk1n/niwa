@@ -709,6 +709,9 @@ func check(args []string, o options) error {
 		summary(machines, names, verdicts)
 	}
 	if stop.Err() != nil {
+		if failed == 0 {
+			return errStopped
+		}
 		return fmt.Errorf("%w, %d failed before that", errStopped, failed)
 	}
 	result := fmt.Sprintf("%s in %s", tally(toErr), elapsed(time.Since(begin)))

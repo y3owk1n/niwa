@@ -567,7 +567,10 @@ func locked(lock func(machine) (machine, func(), error), use, short string, do f
 		}
 		var failed error
 		for _, m := range all {
-			failed = errors.Join(failed, one(m))
+			err := one(m)
+			if failed = errors.Join(failed, err); errors.Is(err, errStopped) {
+				break
+			}
 		}
 		return failed
 	})
