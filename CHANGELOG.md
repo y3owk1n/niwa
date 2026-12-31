@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/y3owk1n/niwa/compare/v0.2.0...v0.2.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* press keys without the queue of QEMU ([#191](https://github.com/y3owk1n/niwa/issues/191)) ([d6a5a03](https://github.com/y3owk1n/niwa/commit/d6a5a03629c1051739c29e0231f27a94d2cc1305))
+
 ## [0.2.0](https://github.com/y3owk1n/niwa/compare/v0.1.0...v0.2.0) (2026-12-31)
 
 
