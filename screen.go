@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -295,20 +294,34 @@ func (m machine) layout() []box {
 	return monitors
 }
 
-// askLayout lists the monitors that are on, the first one first. It is empty on a
-// machine without a desktop.
+// askLayout lists the monitors that are on, the first one first.
 func (m machine) askLayout() (monitors []box, err error) {
-	var out bytes.Buffer
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+		monitors, err = m.askLayoutOnce()
+		if len(monitors) > 0 || errors.Is(err, errFrozen) {
+			return monitors, err
+		}
+		if r, e := m.recipe(); e == nil && !r.desktop {
+			return nil, fmt.Errorf("%s has no desktop", m)
+		}
+		if time.Now().After(end) { // a desktop that is busy with a new monitor can miss one question
+			return nil, errors.Join(fmt.Errorf("the desktop of %s names no monitor, look with: niwa shot %s", m, m), err)
+		}
+	}
+}
+
+func (m machine) askLayoutOnce() (monitors []box, err error) {
+	var out, errs bytes.Buffer
 	if m.windows() {
 		err = m.powershell(windowsLayout, &out)
 	} else {
-		err = m.ssh(inSession([]string{"timeout", "10", "/etc/niwa/layout"}), nil, &out, io.Discard)
+		err = m.ssh(inSession([]string{"timeout", "10", "/etc/niwa/layout"}), nil, &out, &errs)
 		if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && exit.ExitCode() == 124 {
 			return nil, fmt.Errorf("%w, look with: niwa shot %s", errFrozen, m)
 		}
 	}
 	if err != nil {
-		return nil, nil
+		return nil, fmt.Errorf("%w\n%s", err, tail(errs.Bytes(), 5))
 	}
 	for line := range strings.Lines(out.String()) {
 		var b box

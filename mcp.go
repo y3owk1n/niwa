@@ -369,7 +369,7 @@ func (s *server) start(ctx context.Context, r *mcp.CallToolRequest, in startInpu
 			return printed(ctx, output, err)
 		}
 		m := own(in.Machine) // it can be a new copy
-		if len(m.layout()) == 0 {
+		if r, err := m.recipe(); err == nil && !r.desktop {
 			return say(in.Machine + " runs. It has no desktop, so use run_command."), nil
 		}
 		return s.look(m, 1, in.Machine+" runs. ")
