@@ -413,7 +413,7 @@ func (w windows) exitCode() string {
 func (w windows) logSince(stop context.Context, id string, n int, ssh ...string) (now string, from int, more []byte, err error) {
 	var out bytes.Buffer
 	err = w.m.sshUntil(stop, `(type C:\niwa\app-id || echo() & echo 0& for /f "delims=" %f in (C:\niwa\app-log) do @type "%f"`, nil, &out, io.Discard, ssh...)
-	if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && exit.ExitCode() != 255 { // no app started yet, and 255 is of SSH
+	if code := exitCode(err); code >= 0 && code != 255 { // no app started yet, and 255 is of SSH
 		err = nil
 	}
 	now, from, more = cutLog(out.Bytes())

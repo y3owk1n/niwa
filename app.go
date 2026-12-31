@@ -3,12 +3,10 @@ package main
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -51,11 +49,11 @@ func (m machine) open(page string, monitor int) error {
 	if to.Scheme == "file" { // a browser would open its own page about the missing file
 		file, look := m.guest().missing(to.Path)
 		err := m.ssh(look, nil, io.Discard, io.Discard)
-		if exit := (*exec.ExitError)(nil); errors.As(err, &exit) {
+		if exitCode(err) == 1 {
 			return fmt.Errorf("%s has no file %s, copy it with: niwa push %s FILE", m, file, m)
 		}
 		if err != nil {
-			return err
+			return fmt.Errorf("cannot look for %s on %s: %w", file, m, err)
 		}
 	}
 	return m.guest().browse(to.String(), monitor)
@@ -131,7 +129,7 @@ func (m machine) quit(program string) error {
 		return fmt.Errorf("%s is not the name of a program, such as firefox", program)
 	}
 	err := m.guest().quit(program)
-	if exit := (*exec.ExitError)(nil); errors.As(err, &exit) {
+	if exitCode(err) >= 0 {
 		return fmt.Errorf("%s still runs on %s", program, m)
 	}
 	return err

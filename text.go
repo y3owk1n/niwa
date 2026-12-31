@@ -66,12 +66,9 @@ func (m machine) read(monitor int) error {
 	if err != nil {
 		return err
 	}
-	p, err := m.picture(monitor)
+	p, err := m.look(monitor)
 	if err != nil {
 		return err
-	}
-	if m.off(monitor, p) {
-		return m.offError(monitor)
 	}
 	lines, err := reader.Read(context.Background(), p.image(), 1)
 	var out strings.Builder

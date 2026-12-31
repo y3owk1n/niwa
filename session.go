@@ -48,12 +48,20 @@ func (m machine) sshUntil(stop context.Context, script string, in io.Reader, out
 	return c.Run()
 }
 
+// exitCode is the code of a program that ended with an error, or -1.
+func exitCode(err error) int {
+	if exit := (*exec.ExitError)(nil); errors.As(err, &exit) {
+		return exit.ExitCode()
+	}
+	return -1
+}
+
 func quote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
 // run runs a command in the desktop session.
 func (m machine) run(args []string) error {
 	err := m.inDesktop(args, os.Stdin, os.Stdout, os.Stderr)
-	if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && exit.ExitCode() == 255 { // SSH's own code too
+	if exitCode(err) == 255 { // SSH's own code too
 		say("niwa", "exit code 255, so the connection to %s broke or the command ended with it", m)
 	}
 	return err

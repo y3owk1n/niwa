@@ -3,11 +3,9 @@ package main
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -216,7 +214,7 @@ func (l linux) card(monitor int) (device string, head int) { return "gpu0", moni
 func (l linux) layout() ([]box, error) {
 	var out, errs bytes.Buffer
 	err := l.m.ssh(inSession([]string{"timeout", "10", "/etc/niwa/layout"}), nil, &out, &errs)
-	if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && exit.ExitCode() == 124 {
+	if exitCode(err) == 124 {
 		return nil, fmt.Errorf("%w, look with: niwa shot %s", errFrozen, l.m)
 	}
 	if err != nil {
