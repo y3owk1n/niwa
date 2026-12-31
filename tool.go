@@ -220,9 +220,14 @@ func (m machine) unpack(files []string, script string) error {
 	if err := tar.Start(); err != nil {
 		return err
 	}
-	err = m.ssh(script, out, io.Discard, &said)
-	if err = errors.Join(err, tar.Wait()); err != nil {
-		err = fmt.Errorf("%w\n%s%s", err, tarSaid.String(), said.String())
+	if err = m.ssh(script, out, io.Discard, &said); err != nil {
+		_ = out.Close() // tar would wait forever for someone to read the rest
+		_ = tar.Wait()
+	} else if err = tar.Wait(); err != nil {
+		said = tarSaid
+	}
+	if text := strings.TrimSpace(said.String()); err != nil && text != "" {
+		err = fmt.Errorf("%w\n%s", err, text)
 	}
 	return err
 }
