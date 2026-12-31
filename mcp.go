@@ -100,7 +100,7 @@ type (
 	openInput struct {
 		onScreen
 		Command string `json:"command,omitempty" jsonschema:"the program and its arguments, such as: gnome-text-editor notes.txt"`
-		Page    string `json:"page,omitempty" jsonschema:"instead of command, a web address or the name of a copied file, to open in a browser"`
+		Page    string `json:"page,omitempty" jsonschema:"instead of command, a web address, the name of a copied file, or a path on the machine, to open in a browser"`
 	}
 	copyInput struct {
 		Machine string   `json:"machine" jsonschema:"the name of the machine, such as gnome"`
@@ -133,7 +133,7 @@ type (
 		Y         int     `json:"y,omitempty"`
 		ToX       int     `json:"to_x,omitempty" jsonschema:"for drag: where it ends"`
 		ToY       int     `json:"to_y,omitempty"`
-		Text      string  `json:"text,omitempty" jsonschema:"for type and paste. For a click: click this text on the screen, instead of a pixel"`
+		Text      string  `json:"text,omitempty" jsonschema:"for type, which has only the characters of a US keyboard, and for paste, which takes any text. For a click: click this text on the screen, instead of a pixel"`
 		Keys      string  `json:"keys,omitempty" jsonschema:"for key: keys to press together, such as enter, ctrl+s, or super"`
 		Direction string  `json:"direction,omitempty" jsonschema:"for scroll: up or down"`
 		Steps     int     `json:"steps,omitempty" jsonschema:"for scroll: how far, and 3 when you leave it out"`
@@ -161,7 +161,7 @@ func (s *server) tools() *mcp.Server {
 	add(to, "screenshot", "Return the screen of a machine, or a part of it enlarged.", looks, s.shot)
 	add(to, "read_screen", "List the texts on the screen as X Y TEXT. X Y is the pixel to click. More exact than a pixel that you estimate from a screenshot, but small text can be misread.", looks, s.read)
 	add(to, "app_log", "Return what the last program of open_app printed.", looks, s.log)
-	add(to, "set_display", "Turn the second monitor on or off, or set the size and scale of a monitor. Returns the screen.", acts, s.display)
+	add(to, "set_display", "Turn the second monitor on or off, or set the size and scale of a monitor. Returns the screen of that monitor.", acts, s.display)
 	add(to, "run_checks", "Run the checks of a project with a niwa.toml, each on a fresh machine. The scripts of the project run on this computer. Returns the results, and the screens of checks that failed.", nil, s.check)
 	add(to, "wait", "Go on waiting for a job that another tool returned, or end it.", acts, s.wait)
 	add(to, "guide", "Return how to write checks with niwa.toml, and how to use niwa from a shell. Read it before you write a check.", looks, func(context.Context, *mcp.CallToolRequest, noInput) (*mcp.CallToolResult, error) {
@@ -715,6 +715,9 @@ func (s *server) display(ctx context.Context, r *mcp.CallToolRequest, in display
 	}
 	var commands [][]string
 	if in.Monitors != 0 {
+		if in.Monitor == 0 && in.Size == "" && in.Scale == 0 {
+			monitor = in.Monitors // the one that is new
+		}
 		commands = append(commands, []string{"monitors", in.Machine, strconv.Itoa(in.Monitors)})
 	}
 	if in.Size != "" || in.Scale != 0 {

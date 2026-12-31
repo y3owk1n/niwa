@@ -74,6 +74,8 @@ var keyNames = map[string]string{
 	"[": "bracket_left", "]": "bracket_right", "\\": "backslash", "`": "grave_accent", "\t": "tab",
 }
 
+var errNoKey = errors.New("is not a key")
+
 // shifted holds the characters that need Shift on a US keyboard.
 var shifted = map[rune]string{
 	'!': "1", '@': "2", '#': "3", '$': "4", '%': "5", '^': "6", '&': "7", '*': "8", '(': "9", ')': "0",
@@ -100,7 +102,7 @@ func (q *qmp) pressFor(hold, pause time.Duration, keys []string) error {
 	if err != nil {
 		for k, key := range named {
 			if strings.HasSuffix(err.Error(), "does not accept value '"+k+"'") {
-				err = fmt.Errorf("%q is not a key", key)
+				err = fmt.Errorf("%q %w", key, errNoKey)
 			}
 		}
 	}
@@ -126,7 +128,10 @@ func (m machine) typeText(text string) error {
 			hold, pause = 2*hold, 2*hold
 		}
 		if err := q.pressFor(hold, pause, keys); err != nil {
-			return fmt.Errorf("cannot type %q, niwa has the keys of a US keyboard: %w", r, err)
+			if errors.Is(err, errNoKey) {
+				err = errors.New("a US keyboard does not have it, so paste the text, see: niwa help clipboard")
+			}
+			return fmt.Errorf("cannot type %q: %w", r, err)
 		}
 	}
 	time.Sleep(60 * time.Millisecond) // the app needs a moment for the last key
