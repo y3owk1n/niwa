@@ -96,6 +96,10 @@ func (m machine) diskWritten() bool {
 // one that is named here.
 const windowsScreen = "-device virtio-gpu-pci,id=gpu0,xres=1920,yres=1080,addr=0x1e -device virtio-gpu-pci,id=gpu1,xres=1920,yres=1080,addr=0x1d"
 
+// The tablet reaches only the main monitor, and the mouse both. A machine gets it with
+// its next save, so it is not part of the signature.
+const windowsMouse = " -device virtio-mouse-pci,addr=0x1c"
+
 // windowsSession sets PATH. Its argument does nothing in env.cmd, but Windows'
 // SSH server hides the console of a command that contains this name. Any other
 // command opens a terminal window, which takes the focus from the app under test.
@@ -214,6 +218,8 @@ const windowsForms = `[void][Reflection.Assembly]::LoadWithPartialName("System.W
 const windowsPixels = `$pixels = Add-Type -PassThru -Name Pixels -Namespace Niwa -MemberDefinition @'
 [DllImport("user32.dll")] public static extern IntPtr SetThreadDpiAwarenessContext(IntPtr kind);
 [DllImport("user32.dll")] public static extern IntPtr MonitorFromPoint(long point, int nearest);
+[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+[DllImport("user32.dll")] public static extern bool SystemParametersInfoW(int action, int size, int[] value, int save);
 [DllImport("shcore.dll")] public static extern int GetDpiForMonitor(IntPtr monitor, int kind, out int x, out int y);
 '@
 [void]$pixels::SetThreadDpiAwarenessContext([IntPtr](-4))
@@ -469,17 +475,22 @@ foreach ($command in 3, 4) { # write what changed to the disk, then empty the ca
 Start-Sleep 15
 exit 0`
 
-// windowsClick clicks on the second monitor. The tablet cannot reach it, so this
-// is not a hardware event.
-func (m machine) windowsClick(x, y int) error {
-	return m.powershell(fmt.Sprintf(windowsClickScript, x, y), io.Discard)
+// placePointer puts the pointer on a pixel of the second monitor, and returns its scale.
+func (m machine) placePointer(x, y int) (scale float64, err error) {
+	var out bytes.Buffer
+	if err := m.powershell(fmt.Sprintf(windowsPlace, x, y), &out); err != nil {
+		return 0, err
+	}
+	_, err = fmt.Sscan(out.String(), &scale)
+	return scale, err
 }
 
-const windowsClickScript = `$ErrorActionPreference = 'Stop'
-` + windowsPixels + `Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-$user = Add-Type -PassThru -Name U -Namespace W -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);'
+// windowsPlace also turns off that a fast mouse goes further.
+const windowsPlace = `$ErrorActionPreference = 'Stop'
+` + windowsForms + windowsPixels + `[void]$pixels::SystemParametersInfoW(4, 0, [int[]](0, 0, 0), 0) # SPI_SETMOUSE
 $s = [System.Windows.Forms.Screen]::AllScreens | Where-Object { !$_.Primary }
 if (!$s) { throw 'the second monitor is off' }
-[System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point(($s.Bounds.X + %d), ($s.Bounds.Y + %d))
-Start-Sleep -Milliseconds 80; $user::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
-Start-Sleep -Milliseconds 80; $user::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)`
+$x, $y = ($s.Bounds.X + %d), ($s.Bounds.Y + %d)
+[void]$pixels::SetCursorPos($x, $y)
+[void]$pixels::GetDpiForMonitor($pixels::MonitorFromPoint(([long]$y -shl 32) + $x, 2), 0, [ref]$x, [ref]$y)
+$x / 96`

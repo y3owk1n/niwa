@@ -188,7 +188,7 @@ const linuxScreen = "-display vnc=127.0.0.1:0,to=99,password=on -device virtio-g
 
 func (m machine) screenOptions() string {
 	if m.windows() {
-		return windowsScreen
+		return windowsScreen + windowsMouse
 	}
 	return linuxScreen
 }
@@ -495,7 +495,7 @@ done`
 // finished changes when finish does. ready then saves a machine again, without a new build.
 func (m machine) finished() string {
 	if m.windows() {
-		return "3"
+		return "4"
 	}
 	return "2"
 }
@@ -603,7 +603,7 @@ func (m machine) sources() (sum, qemu string, err error) {
 		return "", "", err
 	}
 	h := sha256.New()
-	h.Write([]byte(template + windowsTemplate + m.screenOptions() + r.script))
+	h.Write([]byte(template + windowsTemplate + strings.TrimSuffix(m.screenOptions(), windowsMouse) + r.script))
 	for _, p := range r.parts {
 		b, err := readRecipe("parts/" + p + ".sh")
 		if err != nil {

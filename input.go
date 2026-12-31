@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
 	"io"
+	"math"
 	"net"
 	"path/filepath"
 	"strconv"
@@ -146,6 +148,12 @@ type pointer struct {
 	*qmp
 	w, h    int // of the screenshot
 	at, all box // the monitor, and what the tablet covers
+
+	// On the second monitor of Windows, which the tablet cannot reach, place puts the
+	// pointer on a pixel, and returns the scale there. A mouse does the rest.
+	place func(x, y int) (scale float64, err error)
+	scale float64
+	x, y  int
 }
 
 func (m machine) pointer(monitor int) (*pointer, error) {
@@ -155,10 +163,9 @@ func (m machine) pointer(monitor int) (*pointer, error) {
 	}
 	at, all := box{W: 1, H: 1}, box{W: 1, H: 1}
 	if m.windows() {
-		if monitor == 2 {
-			return nil, errors.New("on the second monitor of Windows, niwa has only a left click")
+		if m.off(monitor, p) {
+			return nil, m.offError(monitor)
 		}
-		// Its tablet covers the first monitor only.
 	} else if layout := m.layout(); len(layout) >= monitor {
 		at, all = layout[monitor-1], whole(layout)
 		// On a desktop with this script, the tablet covers only the monitor that has
@@ -173,7 +180,39 @@ func (m machine) pointer(monitor int) (*pointer, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &pointer{q, p.w, p.h, at, all}, nil
+	to := &pointer{qmp: q, w: p.w, h: p.h, at: at, all: all}
+	if m.windows() {
+		if monitor == 2 {
+			to.place = m.placePointer
+		}
+		if err := q.use(monitor == 1); err != nil {
+			q.conn.Close()
+			return nil, err
+		}
+	}
+	return to, nil
+}
+
+// use has the buttons and the wheel come from the tablet, or from the mouse. With each
+// event, the tablet also takes the pointer back to where it left it.
+func (q *qmp) use(tablet bool) error {
+	out, err := q.ask("query-mice", nil)
+	if err != nil {
+		return err
+	}
+	var mice []struct {
+		Index    int
+		Absolute bool
+	}
+	if err := json.Unmarshal(out, &mice); err != nil {
+		return err
+	}
+	for _, mouse := range mice {
+		if mouse.Absolute == tablet {
+			return q.do("human-monitor-command", map[string]any{"command-line": fmt.Sprintf("mouse_set %d", mouse.Index)})
+		}
+	}
+	return errors.New("the machine has no mouse")
 }
 
 func (p *pointer) send(events ...any) error {
@@ -182,11 +221,40 @@ func (p *pointer) send(events ...any) error {
 }
 
 func (p *pointer) move(x, y int) error {
+	if p.place != nil {
+		return p.moveMouse(x, y)
+	}
 	axis := func(name string, pixel, size int, at, length, from, total float64) any {
 		value := int((at + float64(pixel)/float64(size)*length - from) / total * 32767)
 		return map[string]any{"type": "abs", "data": map[string]any{"axis": name, "value": value}}
 	}
 	return p.send(axis("x", x, p.w, p.at.X, p.at.W, p.all.X, p.all.W), axis("y", y, p.h, p.at.Y, p.at.H, p.all.Y, p.all.H))
+}
+
+// moveMouse moves on from where the pointer is. Windows multiplies that by the scale.
+func (p *pointer) moveMouse(x, y int) (err error) {
+	from := image.Pt(p.x, p.y)
+	p.x, p.y = x, y
+	if p.scale == 0 {
+		p.scale, err = p.place(x, y)
+		return err
+	}
+	counts := func(from, to int) int {
+		return int(math.Round(float64(to)/p.scale) - math.Round(float64(from)/p.scale))
+	}
+	const most = 127 // the driver drops what is over it
+	for dx, dy := counts(from.X, x), counts(from.Y, y); dx != 0 || dy != 0; {
+		stepX, stepY := max(-most, min(most, dx)), max(-most, min(most, dy))
+		if err := p.send(rel("x", stepX), rel("y", stepY)); err != nil {
+			return err
+		}
+		dx, dy = dx-stepX, dy-stepY
+	}
+	return nil
+}
+
+func rel(axis string, value int) any {
+	return map[string]any{"type": "rel", "data": map[string]any{"axis": axis, "value": value}}
 }
 
 func (p *pointer) button(name string, down bool) error {
@@ -199,9 +267,6 @@ func (p *pointer) press(button string) error {
 
 // click clicks a pixel. The kind is left, right, middle, or double.
 func (m machine) click(monitor, x, y int, kind string) error {
-	if m.windows() && monitor == 2 && kind == "left" {
-		return m.windowsClick(x, y)
-	}
 	p, err := m.pointer(monitor)
 	if err != nil {
 		return err
