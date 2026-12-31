@@ -1289,18 +1289,30 @@ func recipeName(file string) string {
 	return strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))
 }
 
-func listRecipes() error {
+func listRecipes(asJSON bool) error {
 	files, err := recipeFiles()
 	if err != nil {
 		return err
 	}
+	type recipe struct {
+		Name        string `json:"name"`
+		Description string `json:"description"`
+		Desktop     bool   `json:"desktop"`
+	}
+	all := make([]recipe, 0, len(files))
 	for _, f := range files {
 		b, err := readRecipe(filepath.Base(f))
 		if err != nil {
 			return err
 		}
 		first, _, _ := strings.Cut(string(b), "\n")
-		fmt.Printf("%s %s\n", toOut.paint(bold, fmt.Sprintf("%-16s", recipeName(f))), strings.TrimPrefix(first, "# "))
+		all = append(all, recipe{recipeName(f), strings.TrimPrefix(first, "# "), header(string(b), "desktop") == "yes"})
+	}
+	if asJSON {
+		return printJSON(all)
+	}
+	for _, r := range all {
+		fmt.Printf("%s %s\n", toOut.paint(bold, fmt.Sprintf("%-16s", r.Name)), r.Description)
 	}
 	return nil
 }
@@ -1323,49 +1335,84 @@ func status() (names []machine, state map[machine]string, err error) {
 	return names, state, nil
 }
 
-func listMachines() error {
+func listMachines(asJSON bool) error {
 	names, state, err := status()
 	if err != nil {
 		return err
 	}
+	list := make([]listed, 0, len(names))
 	old := 0
-	if toOut.live && len(names) > 0 {
-		fmt.Println(toOut.paint(dim, fmt.Sprintf("%-16s %-8s %8s", "NAME", "STATE", "DISK")))
-	}
 	for _, m := range names {
-		note, building := m.outdated(), false
+		l := listed{Name: string(m), State: state[m], Bytes: diskUse(m.dir()), Note: m.outdated()}
 		if done, err := m.built(); err == nil && !done {
-			note = "its build did not finish"
+			l.Note = "its build did not finish"
 			if unlock, err := m.tryLock(); err == nil {
 				unlock()
 			} else if errors.Is(err, errBusy) {
-				building = true
+				l.Note, l.Building = "another niwa builds it", true
 			}
 		}
-		if building {
-			note = "  another niwa builds it"
-		} else if note != "" {
+		if l.Note != "" && !l.Building {
+			l.Fix = m.rebuild()
 			if m.kind() == string(m) {
 				old++
 			}
-			note = "  " + note + ", run: " + m.rebuild()
+		}
+		if k := m.kind(); k != string(m) {
+			l.CopyOf = k
 		}
 		if dir, name := m.owner(); dir != "" {
-			note = "  copy of " + name + " for " + dir + note
-		} else if k := m.kind(); k != string(m) {
-			note = "  copy of " + k + note
+			l.CopyOf, l.Project = name, dir
 		}
-		colour := dim
-		if state[m] == "Running" {
-			colour = green
-		}
-		fmt.Printf("%s %s %5.1f GB%s\n", toOut.paint(bold, fmt.Sprintf("%-16s", m)),
-			toOut.paint(colour, fmt.Sprintf("%-8s", state[m])), float64(diskUse(m.dir()))/1e9, toOut.paint(yellow, note))
+		list = append(list, l)
+	}
+	if asJSON {
+		return printJSON(list)
+	}
+	if toOut.live && len(list) > 0 {
+		fmt.Println(toOut.paint(dim, fmt.Sprintf("%-16s %-8s %8s", "NAME", "STATE", "DISK")))
+	}
+	for _, l := range list {
+		fmt.Println(l)
 	}
 	if old > 1 {
 		say("", "build all of these again with: niwa create --outdated")
 	}
 	return nil
+}
+
+// A listed machine is what niwa list --json prints for each one.
+type listed struct {
+	Name     string `json:"name"`
+	State    string `json:"state"` // Running or Stopped
+	Bytes    int64  `json:"bytes"`
+	CopyOf   string `json:"copy_of,omitempty"`
+	Project  string `json:"project,omitempty"` // the folder that the copy is for
+	Building bool   `json:"building,omitempty"`
+	Note     string `json:"note,omitempty"`
+	Fix      string `json:"fix,omitempty"` // a command
+}
+
+func (l listed) String() string {
+	copied, note := "", ""
+	if l.CopyOf != "" {
+		copied = "  copy of " + l.CopyOf
+	}
+	if l.Project != "" {
+		copied += " for " + l.Project
+	}
+	if l.Note != "" {
+		note = "  " + l.Note
+	}
+	if l.Fix != "" {
+		note += ", run: " + l.Fix
+	}
+	colour := dim
+	if l.State == "Running" {
+		colour = green
+	}
+	return fmt.Sprintf("%s %s %5.1f GB%s%s", toOut.paint(bold, fmt.Sprintf("%-16s", l.Name)),
+		toOut.paint(colour, fmt.Sprintf("%-8s", l.State)), float64(l.Bytes)/1e9, toOut.paint(dim, copied), toOut.paint(yellow, note))
 }
 
 // outdated names the machines that niwa list says to build again. A copy is made again

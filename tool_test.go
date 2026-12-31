@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -225,6 +226,16 @@ func TestListBuild(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer unlock()
+	var list []struct {
+		Name, State, Fix string
+		Building         bool
+	}
+	if err := json.Unmarshal([]byte(output(t, "list", "--json")), &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 2 || !list[0].Building || list[1].Fix != "niwa create --again fedora" {
+		t.Errorf("the JSON says %+v", list)
+	}
 	out := output(t, "list")
 	for name, want := range map[string]string{"debian": "another niwa builds it", "fedora": "niwa create --again fedora"} {
 		if !regexp.MustCompile("(?m)^" + name + " .*" + want + "$").MatchString(out) {

@@ -60,6 +60,30 @@ the machine received in that time.
 Results go to stdout. Everything else goes to stderr, such as progress, errors, and what
 `start`, `reset`, `down`, `create`, and `delete` did.
 
+For a script, `niwa list --json`, `niwa machines --json`, and `niwa check --json` print JSON.
+Times are in seconds. `check` then prints its lines to stderr, and one object to stdout when
+all checks are done. A result has the `output` of a check that did not pass, and `evidence` is
+the folder with the screenshots of one that failed.
+
+```json
+{
+  "passed": 0,
+  "failed": 1,
+  "skipped": 0,
+  "seconds": 4.2,
+  "results": [
+    {
+      "machine": "gnome",
+      "check": "saves",
+      "result": "FAIL",
+      "seconds": 3.1,
+      "output": "it was not saved\nsee /home/me/.niwa/failed/hello/gnome/saves/monitor-1.png",
+      "evidence": "/home/me/.niwa/failed/hello/gnome/saves"
+    }
+  ]
+}
+```
+
 ## `niwa.toml`
 
 niwa reads the nearest `niwa.toml` in the current folder or above it. An unknown

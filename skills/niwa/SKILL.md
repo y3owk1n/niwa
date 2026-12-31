@@ -88,6 +88,7 @@ niwa find "$1" --text "Saved" --wait 5 >/dev/null || { echo "it was not saved"; 
 niwa check                # all checks on all machines
 niwa check saves gnome    # one check on one machine
 niwa check --failed       # what failed the last time
+niwa check --json         # the results as JSON, also for niwa list and niwa machines
 ```
 
 Each check starts on a clean machine. Wait with `--wait`, which ends as soon as it can,
