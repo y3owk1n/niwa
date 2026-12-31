@@ -193,7 +193,7 @@ func jscriptString(s string) string {
 // powershell runs a script in the desktop session.
 func (m machine) powershell(script string, out io.Writer) error {
 	var errs bytes.Buffer
-	if err := m.ssh(windowsSession+windowsScript, strings.NewReader("$ProgressPreference = 'SilentlyContinue'\n"+script), out, &errs, m.inWindowsSession()...); err != nil {
+	if err := m.ssh(windowsSession+windowsScript, windowsInput("$ProgressPreference = 'SilentlyContinue'\n"+script), out, &errs, m.inWindowsSession()...); err != nil {
 		return fmt.Errorf("powershell: %w\n%s", err, tail(errs.Bytes(), 5))
 	}
 	return nil
@@ -369,13 +369,19 @@ func (m machine) openEdgeOnce() error {
 	return nil
 }
 
-// windowsScript runs a script from its input, because a command line has at most 8191
+// windowsScript runs what windowsInput gives it, because a command line has at most 8191
 // characters.
-const windowsScript = `powershell -NoProfile -ExecutionPolicy Bypass -Command "iex ([Console]::In.ReadToEnd())"`
+const windowsScript = `powershell -NoProfile -ExecutionPolicy Bypass -Command "$script = while ($null -ne ($line = [Console]::In.ReadLine()) -and $line -ne '#end') { $line }; iex ($script -join [char]10)"`
+
+// windowsInput marks the end of a script. The SSH server of Windows can lose the end of the
+// input, and PowerShell would then wait for it forever.
+func windowsInput(script string) io.Reader {
+	return strings.NewReader(script + "\n#end\n")
+}
 
 func (m machine) asAdmin(what, script string) error {
 	var errs bytes.Buffer
-	if err := m.ssh(windowsScript, strings.NewReader(script), io.Discard, &errs); err != nil {
+	if err := m.ssh(windowsScript, windowsInput(script), io.Discard, &errs); err != nil {
 		return fmt.Errorf("%s: %w\n%s", what, err, tail(errs.Bytes(), 5))
 	}
 	return nil

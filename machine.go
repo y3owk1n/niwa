@@ -447,7 +447,11 @@ func (m machine) build(replace bool) error {
 		fmt.Fprintf(os.Stderr, "%s: setting up %s\n", m, name)
 		var log bytes.Buffer
 		stop := m.progress("setting up " + name)
-		err := m.ssh(root, strings.NewReader(script), &log, &log)
+		var in io.Reader = strings.NewReader(script)
+		if m.windows() {
+			in = windowsInput(script)
+		}
+		err := m.ssh(root, in, &log, &log)
 		stop()
 		if err != nil {
 			return fmt.Errorf("%s failed in %s: %w\n%s", m, name, err, tail(log.Bytes(), 20))
