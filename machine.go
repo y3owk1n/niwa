@@ -1088,7 +1088,7 @@ func (m machine) open(page string, monitor int) error {
 			base.Path = "/C:/opt/"
 		}
 		if !strings.HasPrefix(to.Path, "/") {
-			t, err := loadTool()
+			t, err := anyTool()
 			if err != nil {
 				return err
 			}
