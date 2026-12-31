@@ -15,38 +15,10 @@ func clean() error {
 	if err := os.MkdirAll(home(), 0o755); err != nil { // to ask how full its disk is
 		return err
 	}
-	// A build reads some of these files.
-	locks, err := os.ReadDir(filepath.Join(home(), "locks"))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	unlock, err := lockAll() // a build reads some of these files
+	defer unlock()
+	if err != nil {
 		return err
-	}
-	for _, l := range locks {
-		unlock, err := machine(l.Name()).tryLock()
-		if errors.Is(err, errBusy) {
-			return fmt.Errorf("another niwa uses %s, clean up when it is done", l.Name())
-		}
-		if err != nil {
-			return err
-		}
-		defer unlock()
-	}
-	// The size of a file says little here. On a Mac, copies can share their space.
-	free := func(what string, drop func(string) error, paths ...string) error {
-		before, err := freeSpace()
-		if err != nil {
-			return err
-		}
-		for _, p := range paths {
-			if err := drop(p); err != nil {
-				return err
-			}
-		}
-		after, err := freeSpace()
-		if err != nil {
-			return err
-		}
-		fmt.Printf("%6.1f GB  %s\n", float64(max(0, after-before))/1e9, what)
-		return nil
 	}
 	downloads, err := limaDownloads()
 	if err != nil {
@@ -80,6 +52,52 @@ func clean() error {
 		free("screenshots without a name of yours", os.RemoveAll, filepath.Join(home(), "shots")),
 		free("evidence of failed checks", os.RemoveAll, filepath.Join(home(), "failed")),
 	)
+}
+
+// lockAll keeps other niwa processes off every machine that has ever been locked. An error
+// also has an unlock, for those that it got.
+func lockAll() (unlock func(), err error) {
+	var all []func()
+	unlock = func() {
+		for _, u := range all {
+			u()
+		}
+	}
+	locks, err := os.ReadDir(filepath.Join(home(), "locks"))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return unlock, err
+	}
+	for _, l := range locks {
+		one, err := machine(l.Name()).tryLock()
+		if errors.Is(err, errBusy) {
+			return unlock, fmt.Errorf("another niwa uses %s, clean up when it is done", l.Name())
+		}
+		if err != nil {
+			return unlock, err
+		}
+		all = append(all, one)
+	}
+	return unlock, nil
+}
+
+// free drops the paths, and prints how much space that gave. The size of a file says little
+// here, because on a Mac copies can share their space.
+func free(what string, drop func(string) error, paths ...string) error {
+	before, err := freeSpace()
+	if err != nil {
+		return err
+	}
+	for _, p := range paths {
+		if err := drop(p); err != nil {
+			return err
+		}
+	}
+	after, err := freeSpace()
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%6.1f GB  %s\n", float64(max(0, after-before))/1e9, what)
+	return nil
 }
 
 // freeSpace is the number of bytes that are free on the disk with the machines.
