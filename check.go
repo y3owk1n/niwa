@@ -3,10 +3,8 @@ package main
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -116,61 +114,25 @@ type options struct {
 }
 
 // check runs every check on every machine, or the named ones. Machines run at
-// the same time. Each check starts from a freshly reset machine. With again, it runs
+// the same time. Each check starts from a freshly reset machine. With failed, it runs
 // only what failed the last time. With jobs, copies of a machine share its checks.
 func check(args []string, o options) error {
 	t, err := loadTool()
 	if err != nil {
 		return err
 	}
-	all, err := t.checks()
-	if err != nil {
+	c := &checking{t: t, options: o, results: []result{}}
+	if err := c.choose(args); err != nil {
 		return err
 	}
-	var names, machines []string
-	for _, a := range args {
-		if slices.Contains(all, a) {
-			names = append(names, a)
-		} else {
-			machines = append(machines, a)
-		}
-	}
-	if len(names) == 0 {
-		names = all
-	}
-	if len(machines) == 0 {
-		machines = t.Machines
-	}
-	if len(machines) == 0 {
-		return errors.New("name a machine, or list some under machines in niwa.toml")
-	}
-	if len(all) == 0 {
-		return fmt.Errorf("%s has no executable file, make each check one with: chmod +x", filepath.Join(t.dir, t.Checks))
-	}
-	for _, name := range machines {
-		if err := machine(name).known(); err != nil {
-			if near := closest(name, all); near != "" {
-				err = fmt.Errorf("no check named %s, did you mean %s?", name, near)
-			}
-			return fmt.Errorf("%w\nthe checks are: %s", err, strings.Join(all, ", "))
-		}
-	}
-	due := map[string][]string{} // the checks of each machine
-	for _, name := range machines {
-		for _, c := range names {
-			if _, err := os.Stat(t.failure(machine(name), c)); err == nil || !o.failed {
-				due[name] = append(due[name], c)
-			}
-		}
-	}
-	if machines = slices.DeleteFunc(slices.Clone(machines), func(name string) bool { return due[name] == nil }); len(machines) == 0 {
+	if len(c.machines) == 0 {
 		if o.json {
-			return printJSON(report{Results: []result{}})
+			return printJSON(report{Results: c.results})
 		}
 		fmt.Println("nothing failed the last time")
 		return nil
 	}
-	for _, name := range machines {
+	for _, name := range c.machines {
 		if why := machine(name).outdated(); why != "" {
 			say(name, "%s, run: %s", why, machine(name).rebuild())
 		}
@@ -183,45 +145,85 @@ func check(args []string, o options) error {
 	if built(); err != nil {
 		return err
 	}
-	var wg sync.WaitGroup
-	var mu sync.Mutex
-	failed, begin := 0, time.Now()
-	verdicts := map[[2]string][]string{} // of a machine and a check
-	room, total, most := newRoom(), 0, 0
-	var mine []string
-	for _, name := range machines {
-		total += machine(name).guest().memory()
-		most += machine(name).guest().memory() * min(o.jobs, o.times*len(due[name]))
-		mine = append(mine, string(own(name)))
-	}
-	if err := room.share(most, mine); err != nil {
+	return c.all()
+}
+
+// checking is one run of niwa check.
+type checking struct {
+	t *tool
+	options
+	machines, names []string
+	due             map[string][]string // the checks of each machine
+
+	stop            context.Context
+	room            *room
+	crowded         bool // not all machines can run at the same time
+	wide, wideCheck int  // the columns of its lines
+	bar             *wait
+	saving          sync.Mutex // the same check can fail on two copies at once
+
+	mu      sync.Mutex
+	results []result
+}
+
+// choose reads which checks to run on which machines.
+func (c *checking) choose(args []string) error {
+	all, err := c.t.checks()
+	if err != nil {
 		return err
 	}
-	crowded := len(machines) > 3 || total > room.size
+	var machines []string
+	for _, a := range args {
+		if slices.Contains(all, a) {
+			c.names = append(c.names, a)
+		} else {
+			machines = append(machines, a)
+		}
+	}
+	if len(c.names) == 0 {
+		c.names = all
+	}
+	if len(machines) == 0 {
+		machines = c.t.Machines
+	}
+	if len(machines) == 0 {
+		return errors.New("name a machine, or list some under machines in niwa.toml")
+	}
+	if len(all) == 0 {
+		return fmt.Errorf("%s has no executable file, make each check one with: chmod +x", filepath.Join(c.t.dir, c.t.Checks))
+	}
+	c.due = map[string][]string{}
+	for _, name := range machines {
+		if err := machine(name).known(); err != nil {
+			if near := closest(name, all); near != "" {
+				err = fmt.Errorf("no check named %s, did you mean %s?", name, near)
+			}
+			return fmt.Errorf("%w\nthe checks are: %s", err, strings.Join(all, ", "))
+		}
+		for _, check := range c.names {
+			if _, err := os.Stat(c.t.failure(machine(name), check)); err == nil || !c.failed {
+				c.due[name] = append(c.due[name], check)
+			}
+		}
+		if c.due[name] != nil {
+			c.machines = append(c.machines, name)
+		}
+	}
+	return nil
+}
+
+// all runs what is due, and says how it went.
+func (c *checking) all() error {
+	begin := time.Now()
+	if err := c.share(); err != nil {
+		return err
+	}
 	stop, done := untilStopped()
 	defer done()
+	c.stop = stop
 	runs := 0
-	for _, checks := range due {
-		runs += len(checks) * o.times
-	}
-	wide, wideCheck := columns(machines), max(18, columns(names))
-	results := []result{}
-	count := func(verdict string) (n int) { // needs mu
-		for _, r := range results {
-			if r.Result == verdict {
-				n++
-			}
-		}
-		return n
-	}
-	tally := func(s style) string { // needs mu
-		var parts []string
-		for _, p := range [][3]string{{"FAIL", "failed", red}, {"PASS", "passed", green}, {"SKIP", "skipped", yellow}} {
-			if n := count(p[0]); n > 0 {
-				parts = append(parts, s.paint(p[2], fmt.Sprintf("%d %s", n, p[1])))
-			}
-		}
-		return strings.Join(parts, ", ")
+	for _, checks := range c.due {
+		runs += len(checks) * c.times
 	}
 	noun := "check"
 	if runs != 1 {
@@ -229,235 +231,151 @@ func check(args []string, o options) error {
 	}
 	bar, end := busy("", fmt.Sprintf("%d %s", runs, noun))
 	defer end()
-	var saving sync.Mutex // the same check can fail on two copies at once
-	// one runs a check, and tells whether it failed.
-	one := func(m machine, tag string, broken error, name, c string, start time.Time) bool {
-		if broken == nil && !toErr.live {
-			say("", "RUN   %-*s %s", wide, name, c)
-		}
-		_, done := busy(string(m)+" "+c, fmt.Sprintf("%-*s %-*s", wide, name, wideCheck, c))
-		defer done()
-		err, out, skip, ran := broken, "", false, false
-		if err == nil {
-			err = t.fresh(m, tag)
-		}
-		steps, begun := "", time.Now()
-		if err == nil {
-			steps, err = os.MkdirTemp("", "niwa-steps")
-		}
-		if err == nil {
-			ran = true
-			out, err = t.script(stop, m, filepath.Join(t.dir, t.Checks, c), stepsFolder+"="+steps)
-			if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && exit.ExitCode() == skipped {
-				skip, err = true, nil
-			}
-		}
-		defer os.RemoveAll(steps)
-		if stop.Err() != nil { // the check has no result
-			return true
-		}
-		saving.Lock()
-		defer saving.Unlock()
-		key, left := [2]string{name, c}, t.failure(machine(name), c)
-		if err != nil {
-			err = errors.Join(err, os.RemoveAll(left), os.MkdirAll(left, 0o755))
-		} else if !slices.Contains(verdicts[key], "FAIL") { // with --times, a pass does not undo a failure
-			err = os.RemoveAll(left)
-		}
-		if exit := (*exec.ExitError)(nil); err != nil && !errors.As(err, &exit) {
-			out += "\n" + err.Error()
-		} else if err != nil && out == "" {
-			out = "it printed nothing, and ended with " + exit.Error()
-		}
-		if err != nil && ran {
-			out += t.evidence(m, left)
-			if file := story(steps, left, begun); file != "" {
-				out += "\nsee " + file
-			}
-		}
-		mu.Lock()
-		defer mu.Unlock()
-		verdict := "PASS"
-		if skip {
-			verdict = "SKIP"
-		} else if err != nil {
-			verdict = "FAIL"
-			failed++
-			out = strings.TrimSpace(out)
-		}
-		verdicts[key] = append(verdicts[key], verdict)
-		r := result{name, c, verdict, tenths(time.Since(start).Seconds()), "", ""}
-		if verdict != "PASS" {
-			r.Output = out
-		}
-		if verdict == "FAIL" {
-			r.Evidence = left
-		}
-		results = append(results, r)
-		done()
-		to, paper := os.Stdout, toOut
-		if o.json { // which has stdout for itself
-			to, paper = os.Stderr, toErr
-		}
-		line := fmt.Sprintf("%s  %-*s %-*s %s\n", paper.paint(colourOf[verdict], verdict), wide, name, wideCheck, c, paper.paint(dim, fmt.Sprintf("%5.1fs", r.Seconds)))
-		if verdict != "PASS" && out != "" {
-			line += "      " + strings.ReplaceAll(out, "\n", "\n      ") + "\n"
-		}
-		write(to, line)
-		bar.says(tally(style{}))
-		return err != nil
-	}
-	for _, name := range machines {
-		wg.Go(func() {
-			gb := machine(name).guest().memory()
-			defer room.enter(gb)()
-			if stop.Err() != nil {
-				return
-			}
-			keep := false // somebody may want to look at what the last check left
-			m, unlock, broken := t.take(machine(name), &keep)
-			tag := ""
-			if broken == nil {
-				defer unlock()
-				// All of them left on would fill the memory.
-				if crowded && !m.running() {
-					defer func() { _ = m.discard() }()
-				}
-			}
-			queue := make(chan string, o.times*len(due[name]))
-			for _, c := range slices.Repeat(due[name], o.times) {
-				queue <- c
-			}
-			close(queue)
-			var copies sync.WaitGroup
-			defer copies.Wait()
-			number := 1
-			for c := range queue {
-				if stop.Err() != nil {
-					return
-				}
-				start := time.Now()
-				if tag == "" && broken == nil {
-					tag, broken = t.prepare(stop, m)
-				}
-				for broken == nil && number < o.jobs && len(queue) > 0 {
-					leave := room.tryEnter(gb)
-					if leave == nil {
-						break
-					}
-					number++
-					extra, drop, err := t.jobCopy(m, number)
-					if err != nil {
-						leave()
-						say(name, "its checks run one after another, no copy for them: %v", err)
-						number = o.jobs
-						break
-					}
-					copies.Go(func() {
-						defer leave()
-						defer drop()
-						for c := range queue {
-							if stop.Err() != nil {
-								return
-							}
-							one(extra, tag, nil, name, c, time.Now())
-						}
-					})
-				}
-				keep = one(m, tag, broken, name, c, start)
-			}
-		})
+	c.bar, c.wide, c.wideCheck = bar, columns(c.machines), max(18, columns(c.names))
+	var wg sync.WaitGroup
+	for _, name := range c.machines {
+		wg.Go(func() { c.on(name) })
 	}
 	wg.Wait()
 	end()
-	seconds := time.Since(begin).Seconds()
-	if o.json {
-		if err := printJSON(report{count("PASS"), count("FAIL"), count("SKIP"), tenths(seconds), results}); err != nil {
-			return err
-		}
-	} else if len(machines) > 1 || o.times > 1 {
-		summary(machines, names, verdicts)
+	return c.sum(time.Since(begin))
+}
+
+// share makes room in memory for the machines.
+func (c *checking) share() error {
+	c.room = newRoom()
+	total, most := 0, 0
+	var mine []string
+	for _, name := range c.machines {
+		gb := machine(name).guest().memory()
+		total += gb
+		most += gb * min(c.jobs, c.times*len(c.due[name]))
+		mine = append(mine, string(own(name)))
 	}
-	if stop.Err() != nil {
-		if failed == 0 {
-			return errStopped
-		}
-		return fmt.Errorf("%w, %d failed before that", errStopped, failed)
+	if err := c.room.share(most, mine); err != nil {
+		return err
 	}
-	result := fmt.Sprintf("%s in %s", tally(toErr), elapsed(time.Since(begin)))
-	if failed > 0 {
-		return errors.New(result)
-	}
-	say("", "%s", result)
+	c.crowded = len(c.machines) > 3 || total > c.room.size // share takes what other machines use
 	return nil
 }
 
-var colourOf = map[string]string{"PASS": green, "FAIL": red, "SKIP": yellow}
-
-// A report is what niwa check --json prints.
-type report struct {
-	Passed  int      `json:"passed"`
-	Failed  int      `json:"failed"`
-	Skipped int      `json:"skipped"`
-	Seconds float64  `json:"seconds"`
-	Results []result `json:"results"`
-}
-
-type result struct {
-	Machine  string  `json:"machine"`
-	Check    string  `json:"check"`
-	Result   string  `json:"result"` // PASS, FAIL, or SKIP
-	Seconds  float64 `json:"seconds"`
-	Output   string  `json:"output,omitempty"`
-	Evidence string  `json:"evidence,omitempty"` // a folder
-}
-
-func printJSON(v any) error {
-	to := json.NewEncoder(os.Stdout)
-	to.SetEscapeHTML(false)
-	to.SetIndent("", "  ")
-	return to.Encode(v)
-}
-
-func tenths(seconds float64) float64 { return math.Round(seconds*10) / 10 }
-
-// summary prints a table with a row for each machine and a column for each check. A
-// check that ran several times shows how many of them passed.
-func summary(machines, checks []string, verdicts map[[2]string][]string) {
-	row := func(first string, cell func(check string) (text, colour string)) {
-		line := fmt.Sprintf("%-*s", columns(machines), first)
-		for _, c := range checks {
-			text, colour := cell(c)
-			space := strings.Repeat(" ", max(len(c), 5)-len(text))
-			if colour != "" {
-				text = toOut.paint(colour, text)
-			}
-			line += "  " + text + space
+// on runs the checks of a machine.
+func (c *checking) on(name string) {
+	gb := machine(name).guest().memory()
+	defer c.room.enter(gb)()
+	if c.stop.Err() != nil {
+		return
+	}
+	keep := false // somebody may want to look at what the last check left
+	m, unlock, broken := c.t.take(machine(name), &keep)
+	if broken == nil {
+		defer unlock()
+		// All of them left on would fill the memory.
+		if c.crowded && !m.running() {
+			defer func() { _ = m.discard() }()
 		}
-		fmt.Println(strings.TrimRight(line, " "))
 	}
-	fmt.Println()
-	row("", func(check string) (string, string) { return check, "" })
-	for _, m := range machines {
-		row(m, func(check string) (string, string) {
-			all := verdicts[[2]string{m, check}]
-			if len(all) == 0 {
-				return "-", ""
+	queue := make(chan string, c.times*len(c.due[name]))
+	for _, check := range slices.Repeat(c.due[name], c.times) {
+		queue <- check
+	}
+	close(queue)
+	var copies sync.WaitGroup
+	defer copies.Wait()
+	number, tag := 1, ""
+	for check := range queue {
+		if c.stop.Err() != nil {
+			return
+		}
+		start := time.Now()
+		if tag == "" && broken == nil {
+			tag, broken = c.t.prepare(c.stop, m)
+		}
+		for broken == nil && number < c.jobs && len(queue) > 0 {
+			leave := c.room.tryEnter(gb)
+			if leave == nil {
+				break
 			}
-			if len(all) == 1 || all[0] == "SKIP" {
-				return all[0], colourOf[all[0]]
+			number++
+			extra, drop, err := c.t.jobCopy(m, number)
+			if err != nil {
+				leave()
+				say(name, "its checks run one after another, no copy for them: %v", err)
+				number = c.jobs
+				break
 			}
-			passed, colour := 0, green
-			for _, v := range all {
-				if v == "PASS" {
-					passed++
-				} else {
-					colour = red
+			copies.Go(func() {
+				defer leave()
+				defer drop()
+				for check := range queue {
+					if c.stop.Err() != nil {
+						return
+					}
+					c.one(extra, tag, nil, name, check, time.Now())
 				}
-			}
-			return fmt.Sprintf("%d/%d", passed, len(all)), colour
-		})
+			})
+		}
+		keep = c.one(m, tag, broken, name, check, start)
 	}
+}
+
+// one runs a check, and tells whether it failed. On a broken machine it fails at once.
+func (c *checking) one(m machine, tag string, broken error, name, check string, start time.Time) bool {
+	if broken == nil && !toErr.live {
+		say("", "RUN   %-*s %s", c.wide, name, check)
+	}
+	_, done := busy(string(m)+" "+check, fmt.Sprintf("%-*s %-*s", c.wide, name, c.wideCheck, check))
+	defer done()
+	out, err, ran := "", broken, false
+	if err == nil {
+		err = c.t.fresh(m, tag)
+	}
+	steps, begun := "", time.Now()
+	if err == nil {
+		steps, err = os.MkdirTemp("", "niwa-steps")
+		defer os.RemoveAll(steps)
+	}
+	if err == nil {
+		ran = true
+		out, err = c.t.script(c.stop, m, filepath.Join(c.t.dir, c.t.Checks, check), stepsFolder+"="+steps)
+	}
+	if c.stop.Err() != nil { // the check has no result
+		return true
+	}
+	c.saving.Lock()
+	defer c.saving.Unlock()
+	r := result{Machine: name, Check: check, Result: pass, Output: out}
+	left := c.t.failure(machine(name), check)
+	exit := (*exec.ExitError)(nil)
+	if ran && errors.As(err, &exit) && exit.ExitCode() == skipped {
+		r.Result, err = skip, nil
+	}
+	if err != nil {
+		err = errors.Join(err, os.RemoveAll(left), os.MkdirAll(left, 0o755))
+	} else if !c.failedBefore(name, check) { // with --times, a pass does not undo a failure
+		err = os.RemoveAll(left)
+	}
+	if err != nil {
+		r.Result, r.Evidence = fail, left
+		if !errors.As(err, &exit) {
+			r.Output += "\n" + err.Error()
+		} else if out == "" {
+			r.Output = "it printed nothing, and ended with " + exit.Error()
+		}
+		if ran {
+			r.Output += c.t.evidence(m, left)
+			if file := story(steps, left, begun); file != "" {
+				r.Output += "\nsee " + file
+			}
+		}
+	}
+	r.Output = strings.TrimSpace(r.Output)
+	if r.Seconds = tenths(time.Since(start).Seconds()); r.Result == pass {
+		r.Output = ""
+	}
+	done()
+	c.add(r)
+	return r.Result == fail
 }
 
 // failure is the folder with what a failed check left. It is there until the check
