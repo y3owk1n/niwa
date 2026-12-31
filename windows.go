@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -109,6 +110,11 @@ func (m machine) inWindowsSession() []string {
 		"-o", "ProxyCommand=ssh -F " + quote(filepath.Join(m.dir(), "ssh.config")) + " -W 127.0.0.1:2222 lima-" + string(m) + " 2>/dev/null",
 		"-o", `ControlPath="` + filepath.Join(m.dir(), "desktop.sock") + `"`, "-o", "ControlMaster=auto", "-o", "ControlPersist=yes", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "LogLevel=ERROR",
 	}
+}
+
+// closeDesktop ends the shared connection. After a reset, Windows does not know it any more.
+func (m machine) closeDesktop() {
+	_ = exec.Command("ssh", "-o", `ControlPath="`+filepath.Join(m.dir(), "desktop.sock")+`"`, "-O", "exit", string(m)).Run()
 }
 
 var (

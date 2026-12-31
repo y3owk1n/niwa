@@ -921,6 +921,9 @@ func (m machine) tags() ([]string, error) {
 func (m machine) reset(tag string) error {
 	var err error
 	if m.running() {
+		if m.windows() {
+			m.closeDesktop()
+		}
 		if err = m.lima("snapshot", "apply", string(m), "--tag", tag); err == nil {
 			err = m.tell("cont") // a save or a copy that was cut off leaves it paused
 		}
