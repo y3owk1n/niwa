@@ -1,5 +1,4 @@
 # Browsers and libraries for testing desktop apps.
-export DEBIAN_FRONTEND=noninteractive
 browsers="chromium firefox-esr"
 if grep -q '^ID=ubuntu' /etc/os-release; then # Ubuntu's own browsers are snaps, which cannot read /opt
   curl -fsSL https://packages.mozilla.org/apt/repo-signing-key.gpg -o /etc/apt/keyrings/mozilla.asc

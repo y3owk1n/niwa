@@ -21,7 +21,15 @@ else
   xrandr | sed -nE 's/^(Virtual-[0-9]) connected (primary )?([0-9]+)x([0-9]+)\+([0-9]+)\+([0-9]+).*/\1 \5 \6 \3 \4/p'
 fi | sort | cut -d' ' -f2-
 X
-chmod 755 /etc/niwa/monitors /etc/niwa/layout
+# Prints the timings of the size $1 x $2, for a desktop that needs them when the monitor
+# does not list the size.
+cat > /etc/niwa/timings <<'X'
+#!/bin/sh
+awk -v w="$1" -v h="$2" 'BEGIN{
+  printf "%.3f", (w + 160) * (h + 46) * 60 / 1000000
+  print "", w, w + 48, w + 80, w + 160, h, h + 3, h + 9, h + 46, "+hsync -vsync"}'
+X
+chmod 755 /etc/niwa/monitors /etc/niwa/layout /etc/niwa/timings
 # No welcome page over the page that a check opens, and no survey above it. Mozilla
 # sends its surveys as remote improvements.
 mkdir -p /etc/firefox/policies

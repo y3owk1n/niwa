@@ -25,6 +25,9 @@ your tool, so you do not have to change niwa.
 	[script headers](reference.md#script-headers) set the rest. `# parts:` can name
 	the parts that niwa has, and scripts in your own `machines/parts` folder.
 
+	The user of the machine is `lab`. Your script can write to `/home/lab` as root,
+	because niwa gives all files there to `lab` afterwards.
+
 3. Build the machine.
 
 	```sh
@@ -55,7 +58,8 @@ do these things:
    arguments are the width, the height, the scale, and the name of the monitor,
    which is `Virtual-1` or `Virtual-2`. The parts `wayland` and `x11` have one that
    works for most compositors and window managers. Its last step is `/etc/niwa/place`,
-   which puts the second monitor right of the first.
+   which puts the second monitor right of the first. For a size that the monitor does
+   not list, `/etc/niwa/timings WIDTH HEIGHT` prints the timings.
 
 When you test two monitors, `niwa click` can land on the wrong one, because some
 desktops tie the mouse to a single monitor. Then write `/etc/niwa/point`, which moves

@@ -27,4 +27,3 @@ export XDG_SESSION_TYPE=$type XDG_CURRENT_DESKTOP="${desktop:-${name%% *}}"
 exec $command
 E
 chmod 755 /usr/local/bin/niwa-desktop
-chown lab:lab /home/lab/.bash_profile

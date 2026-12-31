@@ -6,4 +6,3 @@ swaymsg -q -- output "${4:-Virtual-1}" mode --custom "$1x$2" scale "$3" && /etc/
 X
 mkdir -p /home/lab/.config/sway
 echo 'exec niwa-session' > /home/lab/.config/sway/config
-chown -R lab:lab /home/lab/.config

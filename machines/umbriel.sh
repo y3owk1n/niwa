@@ -10,4 +10,3 @@ cat > /home/lab/.config/umbriel/config.toml <<'X'
 autostart = ["niwa-session"]
 show_cheatsheet = false # it covers the windows until the first click
 X
-chown -R lab:lab /home/lab/.config

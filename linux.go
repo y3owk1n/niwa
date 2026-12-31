@@ -52,13 +52,14 @@ func (l linux) plan(r *recipe) (plan, error) {
 }
 
 func (l linux) setUp(script string, log io.Writer) error {
-	root := "sudo env"
+	root := "sudo env DEBIAN_FRONTEND=noninteractive"
 	for _, v := range os.Environ() { // a script can have its own options
 		if strings.HasPrefix(v, "NIWA_") {
 			root += " " + quote(v)
 		}
 	}
-	return l.m.ssh(root+" bash -eu", strings.NewReader(script), log, log)
+	// What root writes to the home of lab would stay its own.
+	return l.m.ssh(root+" bash -eu && sudo chown -R lab:lab /home/lab", strings.NewReader(script), log, log)
 }
 
 func (l linux) desktopUp() error {

@@ -8,4 +8,3 @@ mkdir -p /home/lab/.config/labwc
 cat > /home/lab/.config/labwc/autostart <<'X'
 niwa-session &
 X
-chown -R lab:lab /home/lab/.config
