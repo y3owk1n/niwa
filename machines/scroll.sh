@@ -13,4 +13,3 @@ mkdir -p /home/lab/.config/scroll
 cat > /home/lab/.config/scroll/config <<'X'
 exec niwa-session
 X
-chown -R lab:lab /home/lab/.config

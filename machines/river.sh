@@ -11,5 +11,4 @@ riverctl default-layout rivertile
 rivertile -view-padding 6 -outer-padding 6 &
 riverctl spawn niwa-session
 X
-chown -R lab:lab /home/lab/.config
 chmod 755 /home/lab/.config/river/init

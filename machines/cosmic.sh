@@ -60,5 +60,4 @@ for _ in range(60):
 time.sleep(0.1)
 X
 chmod 755 /etc/niwa/point
-install -D -o lab -g lab /dev/null /home/lab/.config/cosmic-initial-setup-done # no welcome window
-chown -R lab:lab /home/lab/.config
+touch /home/lab/.config/cosmic-initial-setup-done # no welcome window

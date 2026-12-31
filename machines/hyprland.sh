@@ -3,7 +3,6 @@
 # image-amd64: https://cloud.debian.org/images/cloud/sid/daily/latest/debian-sid-generic-amd64-daily.qcow2
 # parts: linux desktop debian desktop-debian tty wayland
 # desktop: yes
-export DEBIAN_FRONTEND=noninteractive
 apt-get install -y -qq hyprland foot grim wtype wlr-randr xdg-desktop-portal-hyprland
 echo hyprland > /etc/niwa/desktop
 mkdir -p /home/lab/.config/hypr
@@ -24,7 +23,6 @@ o=${4:-Virtual-1}
 echo "hl.monitor({ output = '$o', mode = '$1x$2@60', position = '$at', scale = $3 })" > ~/.config/hypr/$o.lua
 hyprctl reload > /dev/null
 E
-chown -R lab:lab /home/lab/.config
 # The kernel hides the pointer of the graphics card from Hyprland, which then draws its
 # own into the screen, over the text that a check reads. The old interface has no such rule.
 sed -i '1i export AQ_NO_ATOMIC=1' /home/lab/.bash_profile

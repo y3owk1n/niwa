@@ -8,4 +8,3 @@ mkdir -p /home/lab/.config/mango
 cat > /home/lab/.config/mango/config.conf <<'X'
 exec_once=niwa-session
 X
-chown -R lab:lab /home/lab/.config

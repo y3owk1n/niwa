@@ -28,4 +28,3 @@ binds {
     Mod+Q { close-window; }
 }
 X
-chown -R lab:lab /home/lab/.config
