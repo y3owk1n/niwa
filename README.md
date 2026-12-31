@@ -120,12 +120,12 @@ and prints its path.
 | X11 with Openbox on the same four (`x11`, `debian-x11`, `ubuntu-x11`, `opensuse-x11`), and with i3 on Fedora (`i3`) | Works |
 | Hyprland on Debian unstable (`hyprland`) | Works |
 | labwc, mango, River, scroll, SwayFX, Umbriel, and Wayfire on Fedora (`labwc`, `mango`, `river`, `scroll`, `swayfx`, `umbriel`, `wayfire`) | Works |
-| niri on Fedora (`niri`) | Works, with one monitor |
+| niri on Fedora (`niri`) | Works |
 | Windows 11 (`windows`) | Works, after you [download the installer](docs/windows.md) |
 | macOS | [Not supported yet](docs/macos.md) |
 
-The machines have the same kind of processor as your computer, and draw without a GPU. Every desktop except niri can use two
-monitors. `niwa machines` lists the machines.
+The machines have the same kind of processor as your computer, and draw without a GPU.
+Every desktop can use two monitors. `niwa machines` lists the machines.
 
 ## Examples
 

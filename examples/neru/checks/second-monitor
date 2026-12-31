@@ -3,7 +3,6 @@
 set -euo pipefail
 m=$1; . "$(dirname "$0")/../lib.sh"
 skip_on "$no_place" river wayfire labwc mango budgie scroll
-skip_on "niri has one monitor here" niri
 niwa monitors "$m" 2; sleep 1
 start_neru
 niwa click "$m" 700 500 --monitor 2 # a new window opens on the monitor in use

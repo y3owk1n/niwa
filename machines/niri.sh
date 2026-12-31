@@ -1,17 +1,25 @@
-# niri on Fedora 44. It has one monitor.
+# niri on Fedora 44.
 # image: fedora-44
 # parts: linux desktop fedora desktop-fedora tty wayland no-pointer
 # desktop: yes
-dnf install -y -q niri cage xwayland-satellite wlr-randr foot grim wtype mousepad
-# On a screen of its own, niri does not draw without a GPU. As a window it does, and
-# cage shows that one window.
-echo env XDG_CURRENT_DESKTOP=niri cage -d -- niri > /etc/niwa/desktop
+# From its author, because Fedora is a release behind. It has one server, so there is no
+# faster one to turn to.
+dnf copr enable -y -q yalter/niri
+echo minrate=1k >> /etc/yum.repos.d/*yalter:niri.repo
+dnf install -y -q niri xwayland-satellite wlr-randr foot grim wtype mousepad
+echo niri --session > /etc/niwa/desktop
+# niri refuses to draw without a GPU, though it can. Mesa tells it with this name, so Mesa
+# gets another one of the same length.
+soft=EGL_MESA_device_software mesa=$(readlink -f /usr/lib64/libEGL_mesa.so.0)
+grep -q $soft "$mesa" || { echo "Mesa names its software renderer in another way now" >&2; exit 1; }
+sed -i "s/$soft/EGL_MESA_device_hardware/g" "$mesa"
+# It also takes the node for 3D when there is one, and without a GPU nothing can draw there.
+echo 'SUBSYSTEM=="drm", KERNEL=="renderD*", RUN+="/usr/bin/rm -f /dev/dri/%k"' > /etc/udev/rules.d/99-niwa-niri.rules
+# niri ignores a size without a rate.
 cat > /etc/niwa/screen <<'E'
 #!/bin/sh
-WAYLAND_DISPLAY=wayland-0 wlr-randr --output Virtual-1 --custom-mode "$1x$2"
-niri msg output winit scale "$3"
+wlr-randr --output "${4:-Virtual-1}" --custom-mode "$1x$2@60" --scale "$3" && /etc/niwa/place
 E
-printf '#!/bin/sh\n[ "$1" = 1 ] || { echo "niri has one monitor here" >&2; exit 1; }\n' > /etc/niwa/monitors
 mkdir -p /home/lab/.config/niri
 cat > /home/lab/.config/niri/config.kdl <<'X'
 spawn-at-startup "/usr/local/bin/niwa-session"

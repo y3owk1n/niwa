@@ -2,7 +2,6 @@
 # The same on the second monitor.
 set -euo pipefail
 m=$1; . "$(dirname "$0")/../lib.sh"
-[ "${NIWA_RECIPE:-$m}" != niri ] || { echo "niri has one monitor here"; exit 77; }
 niwa monitors "$m" 2; sleep 1
 niwa open "$m" mouse.html --monitor 2
 use_mouse 2

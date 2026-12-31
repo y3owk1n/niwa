@@ -112,8 +112,10 @@ breaks a key of `niwa.toml`, a command, or an input of `action.yml`. Never delet
   graphics drivers. `debian-13` in Lima is a `genericcloud` image.
 - **Clear launch tokens from the session.** Sway and Hyprland give one to
   `niwa-session`. Every app that inherits it opens on the first monitor.
-- **niri runs inside `cage`.** On a screen of its own it refuses to draw without a
-  GPU. Inside `cage` it has one monitor.
+- **niri must not know that it has no GPU.** It refuses Mesa's software renderer, so
+  `niri.sh` changes the name that Mesa gives it, and removes the node for 3D.
+- **Give no machine a GPU.** QEMU 11.2 cannot save a machine that has one, so every
+  reset would boot it.
 - **Hyprland and Wayfire return to their config when a monitor comes or goes.** So
   their `/etc/niwa/screen` writes the config.
 - **Windows has one card for each monitor.** Its main monitor is the card in the

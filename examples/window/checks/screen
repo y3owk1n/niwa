@@ -10,7 +10,6 @@ beside() { # WHEN
   [ "$x $y $x2 $y2" = "0 0 $w 0" ] || { echo "not side by side $1: $all"; exit 1; }
 }
 niwa screen "$m" 1920x1080
-[ "$kind" != niri ] || exit 0 # it has one monitor
 niwa monitors "$m" 2; sleep 1
 beside "with the second one on"
 niwa screen "$m" $size 1.25 --monitor 2
