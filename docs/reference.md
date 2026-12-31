@@ -53,9 +53,11 @@ the name means the copy of the project in the current folder, if it has one.
 ## Output
 
 In a terminal, niwa uses colours and shows a line for each thing that runs, with the time so
-far. Anywhere else, such as a pipe or a CI log, it prints plain lines. While it builds a
-machine there, it says every 30 seconds which step still runs. On Linux it also says how much
-the machine received in that time.
+far. Anywhere else, such as a pipe or a CI log, it prints plain lines.
+
+A build numbers its steps, such as `2/4 setting up linux`. While it downloads an image, it
+says how much is done, how fast it goes, and how long it still takes. In a log, a step that
+takes long says so after 30 seconds, and then every minute.
 
 Results go to stdout. Everything else goes to stderr, such as progress, errors, and what
 `start`, `reset`, `down`, `create`, and `delete` did.

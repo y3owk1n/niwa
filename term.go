@@ -124,6 +124,13 @@ func (w *wait) says(note string) {
 	w.note = note
 }
 
+// is changes what a wait is for.
+func (w *wait) is(line string) {
+	board.mu.Lock()
+	defer board.mu.Unlock()
+	w.line, w.note = line, ""
+}
+
 func spin(stop chan struct{}) {
 	tick := time.NewTicker(100 * time.Millisecond)
 	defer tick.Stop()
