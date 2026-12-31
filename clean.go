@@ -24,16 +24,11 @@ func clean() error {
 	if err != nil {
 		return err
 	}
-	// Lima copies the Windows installer and its drivers. After the install, which
-	// this file ends, it only reads the label at the start of the disc.
-	var installers []string
-	done, err := filepath.Glob(filepath.Join(home(), "lima", "*", "win-done-installation"))
+	installs, err := filepath.Glob(filepath.Join(home(), "lima", "*", "win-done-installation"))
 	if err != nil {
 		return err
 	}
-	for _, d := range done {
-		installers = append(installers, filepath.Join(filepath.Dir(d), "iso"), filepath.Join(filepath.Dir(d), "virtio-win"))
-	}
+	installed := func(path string) error { return windows{machine(filepath.Base(filepath.Dir(path)))}.installed() }
 	copies, err := filepath.Glob(filepath.Join(home(), "lima", "*", "niwa-owner"))
 	if err != nil {
 		return err
@@ -48,7 +43,7 @@ func clean() error {
 		free("copies that niwa made for a project", unused, copies...),
 		free("packages that builds downloaded", os.RemoveAll, filepath.Join(home(), "cache")),
 		free("images that Lima downloaded", os.RemoveAll, downloads),
-		free("copies of the Windows installer", shorten, installers...),
+		free("copies of the Windows installer", installed, installs...),
 		free("screenshots without a name of yours", os.RemoveAll, filepath.Join(home(), "shots")),
 		free("evidence of failed checks", os.RemoveAll, filepath.Join(home(), "failed")),
 	)

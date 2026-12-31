@@ -116,6 +116,9 @@ func (m machine) build(until context.Context, replace bool) error {
 	if err := m.lima("stop", string(m)); err != nil {
 		return err
 	}
+	if err := m.guest().installed(); err != nil {
+		return err
+	}
 	if err := m.lima("snapshot", "create", string(m), "--tag", "built"); err != nil {
 		return err
 	}

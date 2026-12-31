@@ -17,6 +17,7 @@ type guest interface {
 	frame() string                            // what niwa builds it from besides its scripts
 	plan(r *recipe) (plan, error)             // how to make a machine from its image
 	setUp(script string, log io.Writer) error // runs a part of its script
+	installed() error                         // drops what only its install needs, while it is off
 	desktopUp() error                         // waits for the desktop after a boot
 	settle() error                            // makes it quiet before it is saved
 	finished() string                         // changes when settle does
