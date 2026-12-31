@@ -283,8 +283,9 @@ func (p picture) image() *image.RGBA {
 	return to
 }
 
-// A box is a monitor's place on the desktop, in the desktop's own units.
-type box struct{ X, Y, W, H float64 }
+// A box is a monitor's place on the desktop, in the desktop's own units. Windows, where they
+// are pixels, adds the scale of its first monitor.
+type box struct{ X, Y, W, H, First float64 }
 
 var errFrozen = errors.New("the desktop does not answer")
 
@@ -311,7 +312,7 @@ func (m machine) askLayout() (monitors []box, err error) {
 	}
 	for line := range strings.Lines(out.String()) {
 		var b box
-		if _, err := fmt.Sscan(line, &b.X, &b.Y, &b.W, &b.H); err == nil {
+		if n, _ := fmt.Sscan(line, &b.X, &b.Y, &b.W, &b.H, &b.First); n >= 4 {
 			monitors = append(monitors, b)
 		}
 	}
