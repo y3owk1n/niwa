@@ -443,10 +443,10 @@ func (s *server) run(ctx context.Context, r *mcp.CallToolRequest, in runInput) (
 	command, script := m.guest().script(in.Command)
 	return s.feed(ctx, r, script, func(_ context.Context, output string, err error) (*mcp.CallToolResult, error) {
 		code := 0
-		if exit := (*exec.ExitError)(nil); errors.As(err, &exit) {
-			code = exit.ExitCode()
-		} else if err != nil {
-			return nil, err
+		if err != nil {
+			if code = exitCode(err); code < 0 && output == "" {
+				return nil, err
+			}
 		}
 		return answer(strings.TrimSpace(fmt.Sprintf("%s\n[exit code %d]", output, code))), nil
 	}, append([]string{"run", in.Machine}, command...))
@@ -504,12 +504,9 @@ func (s *server) act(ctx context.Context, _ *mcp.CallToolRequest, in actInput) (
 	if err != nil {
 		return nil, err
 	}
-	p, err := m.picture(monitor)
+	p, err := m.look(monitor)
 	if err != nil {
 		return nil, err
-	}
-	if m.off(monitor, p) {
-		return nil, m.offError(monitor)
 	}
 	for i, a := range in.Actions {
 		commands, err := a.commands(in.Machine, monitor, p)
@@ -616,12 +613,9 @@ func encode(from image.Image, part image.Rectangle, w, h int) (*mcp.ImageContent
 // look returns the screen once it stands still, or after two seconds.
 func (s *server) look(m machine, monitor int, before string) (*mcp.CallToolResult, error) {
 	_ = m.still(monitor, 2*time.Second) // a cursor can blink
-	p, err := m.picture(monitor)
+	p, err := m.look(monitor)
 	if err != nil {
 		return nil, err
-	}
-	if m.off(monitor, p) {
-		return nil, m.offError(monitor)
 	}
 	w, h := fit(p.w, p.h)
 	shot, err := encode(p.image(), image.Rect(0, 0, p.w, p.h), w, h)
@@ -686,12 +680,9 @@ func (s *server) read(ctx context.Context, _ *mcp.CallToolRequest, in onScreen) 
 	if err != nil {
 		return nil, err
 	}
-	p, err := m.picture(monitor)
+	p, err := m.look(monitor)
 	if err != nil {
 		return nil, err
-	}
-	if m.off(monitor, p) {
-		return nil, m.offError(monitor)
 	}
 	lines, err := reader.Read(ctx, p.image(), 1)
 	if err != nil {

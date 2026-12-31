@@ -26,12 +26,8 @@ func (m machine) shot(monitor int, file string) error {
 		return err
 	}
 	if monitor > 1 {
-		p, err := m.picture(monitor)
-		if err != nil {
+		if _, err := m.look(monitor); err != nil {
 			return err
-		}
-		if m.off(monitor, p) {
-			return m.offError(monitor)
 		}
 	}
 	return m.dump(monitor, path, "png")
@@ -81,6 +77,15 @@ func (m machine) picture(monitor int) (p picture, err error) {
 		return p, err
 	}
 	return readPPM(b)
+}
+
+// look is picture, and an error when the monitor is off.
+func (m machine) look(monitor int) (picture, error) {
+	p, err := m.picture(monitor)
+	if err == nil && m.off(monitor, p) {
+		err = m.offError(monitor)
+	}
+	return p, err
 }
 
 func (p picture) header() string { return fmt.Sprintf("P6\n%d %d\n255\n", p.w, p.h) }
@@ -185,12 +190,9 @@ func (m machine) opens(limit time.Duration, start func() error) error {
 // opensOn is the same for one monitor. Most desktops open a window on the monitor in
 // use, which is where the last click was.
 func (m machine) opensOn(monitor int, limit time.Duration, start func() error) error {
-	p, err := m.picture(monitor)
+	p, err := m.look(monitor)
 	if err != nil {
 		return err
-	}
-	if m.off(monitor, p) {
-		return m.offError(monitor)
 	}
 	if err := errors.Join(m.click(monitor, p.w/2, p.h/2, "left"), m.key("escape")); err != nil { // labwc opens a menu there
 		return err
@@ -381,12 +383,9 @@ func (m machine) screen(monitor int, args []string) error {
 		return fmt.Errorf("%s is not a scale such as 1.5", scale)
 	}
 	if !sized {
-		p, err := m.picture(monitor)
+		p, err := m.look(monitor)
 		if err != nil {
 			return err
-		}
-		if m.off(monitor, p) {
-			return m.offError(monitor)
 		}
 		w, h = p.w, p.h
 	}
