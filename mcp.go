@@ -58,14 +58,23 @@ func agentGuide() string {
 	return strings.TrimSpace(text) + "\n"
 }
 
-func serveMCP(ctx context.Context) error {
+func serveMCP() error {
 	self, err := os.Executable()
 	if err != nil {
 		return err
 	}
 	s := &server{self: self}
+	stop, done := untilStopped()
+	defer done()
 	defer s.end()
-	return s.tools().Run(ctx, &mcp.StdioTransport{})
+	ended := make(chan error, 1)
+	go func() { ended <- s.tools().Run(context.Background(), &mcp.StdioTransport{}) }()
+	select {
+	case err := <-ended:
+		return err
+	case <-stop.Done(): // Run itself would wait for the tools that still work
+		return nil
+	}
 }
 
 type (
@@ -279,6 +288,8 @@ func (s *server) end() {
 	defer s.mu.Unlock()
 	for _, j := range s.jobs {
 		j.stop()
+	}
+	for _, j := range s.jobs {
 		<-j.done
 	}
 }
