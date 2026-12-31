@@ -208,6 +208,11 @@ func (m machine) opensOn(monitor int, limit time.Duration, start func() error) e
 	return err
 }
 
+const (
+	between = 100 * time.Millisecond // two looks of appears
+	steady  = 300 * time.Millisecond // how long a new window stands still
+)
+
 // appears waits until one of the monitors shows something new and stands still. It
 // returns the monitor that changed, also when that is another one. It ends early when
 // failed, which can be nil, returns an error.
@@ -224,27 +229,32 @@ func (m machine) appears(limit time.Duration, start, failed func() error, on ...
 	if err := start(); err != nil {
 		return 0, err
 	}
-	last := before
-	for end := time.Now().Add(limit); ; time.Sleep(300 * time.Millisecond) {
+	last, started := before, time.Now()
+	since := [2]time.Time{started, started} // when each monitor began to show what it does
+	var asked time.Time
+	for end := started.Add(limit); ; time.Sleep(between) {
 		now, err := look()
 		if err != nil {
 			return 0, err
 		}
-		if failed != nil {
+		if failed != nil && time.Since(asked) >= steady { // it asks over SSH, which takes longer than a look
 			if err := failed(); err != nil {
 				return 0, err
 			}
+			asked = time.Now()
 		}
 		changed = 0
 		for i := range now {
-			if now[i].differs(before[i]) && !now[i].differs(last[i]) {
+			if now[i].differs(last[i]) {
+				last[i], since[i] = now[i], time.Now()
+			} else if now[i].differs(before[i]) && time.Since(since[i]) >= steady {
 				changed = i + 1
 				if slices.Contains(on, changed) {
 					return changed, nil
 				}
 			}
 		}
-		if last = now; time.Now().After(end) {
+		if time.Now().After(end) {
 			return changed, fmt.Errorf("%w of %s after %s", errNothingNew, m, limit)
 		}
 	}
