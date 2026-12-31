@@ -5,7 +5,9 @@
 <script>
 const box = document.querySelector('div'), paint = c => box.style.background = c
 let from = null
-box.addEventListener('mouseenter', () => paint('#0000ff'), { once: true }) // a drag can enter again
+let ready = false // the window can open under the pointer, so a click beside the box comes first
+addEventListener('click', e => { if (e.target !== box) ready = true })
+box.onmouseenter = () => { if (ready) { paint('#0000ff'); box.onmouseenter = null } } // a drag can enter again
 box.oncontextmenu = e => { e.preventDefault(); paint('#ff0000') }
 box.ondblclick = () => paint('#00ff00')
 box.onauxclick = e => { if (e.button === 1) paint('#00ffff') }
