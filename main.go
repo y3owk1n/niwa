@@ -247,7 +247,7 @@ func commands() *cobra.Command {
 			if err := m.known(); err != nil {
 				return err
 			}
-			return m.copy(machine(args[0]), "")
+			return told("copying "+string(m), "is a copy of "+string(m), func(to machine) error { return m.copy(to, "") })(machine(args[0]))
 		}),
 		locked(byName, "delete MACHINE...", "Delete machines", told("deleting", "is deleted", machine.delete)),
 		&cobra.Command{Use: "clean", Short: "Free disk space, and keep your machines", Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error { return clean() }},
@@ -490,7 +490,11 @@ func told(doing, done string, do func(machine) error) func(machine) error {
 		if err := do(m); err != nil {
 			return err
 		}
-		say("", "%s %s %s", toErr.paint(bold, string(m)), toErr.paint(green, done), toErr.paint(dim, "("+elapsed(time.Since(start))+")"))
+		took := ""
+		if t := time.Since(start); t > 100*time.Millisecond {
+			took = toErr.paint(dim, " ("+elapsed(t)+")")
+		}
+		say("", "%s %s%s", toErr.paint(bold, string(m)), toErr.paint(green, done), took)
 		return nil
 	}
 }

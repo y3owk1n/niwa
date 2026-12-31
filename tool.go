@@ -149,7 +149,7 @@ func (t *tool) build() error {
 	}
 	c.Stdout, c.Stderr = os.Stderr, os.Stderr
 	if err := c.Run(); err != nil {
-		return fmt.Errorf("build: %w", err)
+		return fmt.Errorf("the build of niwa.toml failed: %w", err)
 	}
 	return nil
 }
@@ -182,7 +182,7 @@ func (t *tool) copyIn(m machine, paths []string) error {
 	var pack, names []string
 	for _, path := range paths {
 		if _, err := os.Stat(path); err != nil {
-			return fmt.Errorf("copy to %s: %w", m, err)
+			return fmt.Errorf("cannot copy %s to %s: %w", path, m, errors.Unwrap(err))
 		}
 		pack = append(pack, "-C", filepath.Dir(path), filepath.Base(path))
 		names = append(names, filepath.Base(path))
@@ -202,7 +202,7 @@ func (t *tool) copyIn(m machine, paths []string) error {
 		script += `) 2>nul & tar -xf - -C "` + dir + `"`
 	}
 	if err := m.unpack(pack, script); err != nil {
-		return fmt.Errorf("copy %s to %s: %w", strings.Join(names, ", "), m, err)
+		return fmt.Errorf("cannot copy %s to %s: %w", strings.Join(names, ", "), m, err)
 	}
 	return nil
 }
@@ -266,7 +266,7 @@ func (t *tool) script(stop context.Context, m machine, path string, env ...strin
 	if stop.Err() != nil {
 		err = errStopped
 	} else if ctx.Err() != nil {
-		err = fmt.Errorf("stopped after %s, see timeout in docs/reference.md", limit)
+		err = fmt.Errorf("stopped after %s, for more time set timeout in niwa.toml", limit)
 	}
 	return strings.TrimSpace(string(out)), err
 }
@@ -298,7 +298,7 @@ func (t *tool) prepare(stop context.Context, m machine) (tag string, err error) 
 		return "", err
 	}
 	if out, err := t.script(stop, m, path); err != nil {
-		return "", fmt.Errorf("prepare failed on %s: %w\n%s", m, err, out)
+		return "", fmt.Errorf("%s failed on %s: %w\n%s", t.Prepare, m, err, out)
 	}
 	for _, old := range tags { // each takes about 1 GB
 		if strings.HasPrefix(old, t.Name+"-") {
@@ -594,6 +594,11 @@ func check(args []string, o options) error {
 		} else if !slices.Contains(verdicts[key], "FAIL") { // with --times, a pass does not undo a failure
 			err = os.RemoveAll(left)
 		}
+		if exit := (*exec.ExitError)(nil); err != nil && !errors.As(err, &exit) {
+			out += "\n" + err.Error()
+		} else if err != nil && out == "" {
+			out = "it printed nothing, and ended with " + exit.Error()
+		}
 		if err != nil && ran {
 			out += t.evidence(m, left)
 			if file := story(steps, left, begun); file != "" {
@@ -608,7 +613,7 @@ func check(args []string, o options) error {
 		} else if err != nil {
 			verdict = "FAIL"
 			failed++
-			out = strings.TrimSpace(out + "\n" + err.Error())
+			out = strings.TrimSpace(out)
 		}
 		verdicts[key] = append(verdicts[key], verdict)
 		r := result{name, c, verdict, tenths(time.Since(start).Seconds()), "", ""}

@@ -353,6 +353,9 @@ func (m machine) listMonitors() error {
 		return err
 	}
 	var out strings.Builder // one write, because head -1 in a script ends a command that writes on
+	if toOut.live {
+		out.WriteString(toOut.paint(dim, "X Y WIDTH HEIGHT SCALE") + "\n")
+	}
 	for i, b := range all {
 		p, err := m.picture(i + 1)
 		if err != nil {
@@ -441,12 +444,16 @@ func (m machine) monitors(count string) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("the desktop of %s does not follow, look with: niwa monitors %s", m, m)
+	return fmt.Errorf("the desktop of %s still has another number of monitors, look with: niwa monitors %s", m, m)
 }
 
 func (m machine) desktopScript(name string, args ...string) error {
 	file := "/etc/niwa/" + name
-	return m.run(append([]string{"sh", "-c", `[ -x "$0" ] || { echo "this machine has no $0" >&2; exit 1; }; exec "$0" "$@"`, file}, args...))
+	missing := fmt.Sprintf("niwa: %s %v", m, errNoDesktop)
+	if r, err := m.recipe(); err == nil && r.desktop {
+		missing = fmt.Sprintf("niwa: %s cannot do this, because its script does not write %s", m, file)
+	}
+	return m.run(append([]string{"sh", "-c", `[ -x "$1" ] || { echo "$0" >&2; exit 1; }; exec "$@"`, missing, file}, args...))
 }
 
 // A vnc is the live screen, and who watches it.

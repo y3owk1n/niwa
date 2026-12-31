@@ -74,6 +74,8 @@ func (m machine) exists() bool {
 	return err == nil
 }
 
+const docs = "https://github.com/y3owk1n/niwa/blob/main/docs/"
+
 // limactl comes from PATH, and finds QEMU there too.
 func limactl(args ...string) *exec.Cmd {
 	c := exec.Command("limactl", args...)
@@ -521,7 +523,7 @@ func (m machine) build(replace bool) error {
 			return err
 		}
 		if i, err := os.Stat(r.image); err != nil || i.IsDir() {
-			return errors.New("set NIWA_WINDOWS_ISO to the path of the Windows installer, see docs/windows.md in the niwa repo")
+			return errors.New("set NIWA_WINDOWS_ISO to the path of the Windows installer, see " + docs + "windows.md")
 		}
 		if runtime.GOARCH != "arm64" {
 			return errors.New("the windows machine is Windows for ARM, and this computer has an x86-64 processor, so niwa cannot run it yet")
@@ -896,7 +898,7 @@ func qemuSaves() error {
 	if at := major*100 + minor; at < 902 || at >= 1102 {
 		return nil
 	}
-	return fmt.Errorf("QEMU %s.%s sometimes cannot load a machine that it saved, install 11.2 or newer, see docs/linux.md in the niwa repo", n[1], n[2])
+	return fmt.Errorf("QEMU %s.%s sometimes cannot load a machine that it saved, install 11.2 or newer, see %slinux.md", n[1], n[2], docs)
 }
 
 // sign writes down what the machine was built from, and what saved it.
@@ -932,7 +934,7 @@ func (m machine) ready() error {
 	if err != nil || saved && was[1] == qemu && was[2] == processor() && was[3] == m.finished() {
 		return err
 	}
-	say(string(m), "its saved states are from another niwa, QEMU, or processor, saving it again")
+	say(string(m), "niwa or QEMU changed since it was saved, so it is saved again")
 	r, err := m.recipe()
 	if err != nil {
 		return err
@@ -1460,7 +1462,7 @@ func (m machine) follow() error {
 			continue
 		}
 		if id != "" && (now != id || from < n) {
-			say(string(m), "a new app")
+			say(string(m), "another app started")
 		}
 		id, n = now, from+len(more)
 		if _, err := os.Stdout.Write(more); err != nil {

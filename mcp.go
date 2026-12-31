@@ -412,7 +412,7 @@ func (s *server) copy(ctx context.Context, r *mcp.CallToolRequest, in copyInput)
 		return nil, err
 	}
 	if len(in.Files) == 0 {
-		return nil, errors.New("files names no file")
+		return nil, errors.New("name at least one file")
 	}
 	t, err := anyTool()
 	if err != nil {
