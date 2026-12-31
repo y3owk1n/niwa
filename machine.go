@@ -244,7 +244,7 @@ func (m machine) watchMirror(done <-chan struct{}, leave func()) {
 		}
 		other := speedOf(fedoraMain + strings.TrimPrefix(image, fedoraMirrors))
 		if again, _ := m.download(); again == image && other > 3*speed {
-			say(string(m), "the mirror sends %.1f MB/s, so niwa takes Fedora's main server with %.1f MB/s", speed/1e6, other/1e6)
+			say(string(m), "slow mirror (%.1f MB/s), changing to Fedora's main server", speed/1e6)
 			leave()
 			return
 		}
@@ -511,7 +511,17 @@ func (m machine) build(replace bool) error {
 	if m.windows() {
 		go m.watchInstaller()
 	}
-	stop := m.progress("starting " + r.image)
+	parts := slices.Clone(r.parts)
+	if regexp.MustCompile(`(?m)^[^#\n]`).MatchString(r.script) { // fedora is only its parts
+		parts = append(parts, "")
+	}
+	step, steps := 0, len(parts)+2 // it also starts, and saves
+	number := func() string { step++; return fmt.Sprintf("%d/%d", step, steps) }
+	what := "starting " + r.image
+	if m.windows() {
+		what = "installing Windows"
+	}
+	stop := m.progress(number(), what)
 	err = m.firstBoot(options, limit, f.Name())
 	stop()
 	if err != nil {
@@ -528,7 +538,7 @@ func (m machine) build(replace bool) error {
 		packages = nil
 	}
 	defer keep() // also when a script fails, because it will run again
-	for _, p := range append(slices.Clone(r.parts), "") {
+	for _, p := range parts {
 		name, script := string(m), r.script
 		if p != "" {
 			b, err := readRecipe("parts/" + p + ".sh")
@@ -537,8 +547,12 @@ func (m machine) build(replace bool) error {
 			}
 			name, script = p, string(b)
 		}
+		what := "setting up " + name
+		if p == "" && slices.Contains(r.parts, name) {
+			what = "setting up the rest of " + name
+		}
 		var log bytes.Buffer
-		stop := m.progress("setting up " + name)
+		stop := m.progress(number(), what)
 		var in io.Reader = strings.NewReader(script)
 		if m.windows() {
 			in = windowsInput(script)
@@ -563,7 +577,11 @@ func (m machine) build(replace bool) error {
 	if err := m.lima("snapshot", "create", string(m), "--tag", "built"); err != nil {
 		return err
 	}
-	if err := m.finish(r); err != nil {
+	last := number() + " "
+	if !toErr.live {
+		say(string(m), "%ssaving it", last)
+	}
+	if err := m.finish(r, last); err != nil {
 		return err
 	}
 	sum, _, err := m.sources()
@@ -593,8 +611,8 @@ func (m machine) finished() string {
 }
 
 // finish boots a machine from its built disk, and saves it as "base".
-func (m machine) finish(r recipe) error {
-	_, done := m.busy("waiting until it is quiet, to save it")
+func (m machine) finish(r recipe, number string) error {
+	_, done := m.busy(number + "waiting until it is quiet, to save it")
 	defer done()
 	if err := m.start(); err != nil {
 		return err
@@ -623,47 +641,122 @@ func (m machine) busy(what string) (w *wait, done func()) {
 	return busy(string(m), string(m)+": "+what)
 }
 
-// progress says that a step runs, and how much the machine received. A slow server can take
-// many minutes. Without a terminal it says so again every half minute.
-func (m machine) progress(step string) (stop func()) {
-	every := 30 * time.Second
-	if toErr.live {
-		every = 3 * time.Second
-	} else {
-		say(string(m), "%s", step)
+// progress says that a step of a build runs, and how fast it downloads. A slow server can
+// take many minutes. Without a terminal it says so after 30 seconds, and then every minute.
+func (m machine) progress(number, step string) (stop func()) {
+	if !toErr.live {
+		say(string(m), "%s %s", number, step)
 	}
-	w, end := m.busy(step)
-	done, start := make(chan struct{}), time.Now()
+	w, end := m.busy(number + " " + step)
+	done := make(chan struct{})
 	go func() {
-		tick := time.NewTicker(every)
+		tick := time.NewTicker(3 * time.Second)
 		defer tick.Stop()
-		last, known := m.received()
+		start := time.Now()
+		due := start.Add(30 * time.Second)
+		got, up := m.received()
+		speed := rate{bytes: got, at: start}
+		image, size := "", int64(0)
 		for {
 			select {
 			case <-done:
 				return
 			case <-tick.C:
 			}
-			note := ""
-			if now, ok := m.received(); ok && known {
-				note = fmt.Sprintf("received %.1f MB in the last %s", float64(now-last)/1e6, every)
-				if toErr.live {
-					note = fmt.Sprintf("%.1f MB/s", float64(now-last)/1e6/every.Seconds())
+			address, got := m.download()
+			if address != image { // it starts, ends, or changes to another server
+				what := step
+				if image = address; image != "" {
+					what, size = "downloading its image", sizeOf(image)
+					if m.windows() {
+						what = "downloading its drivers"
+					}
 				}
-				last = now
-			} else if _, n := m.download(); n > 0 {
-				note = fmt.Sprintf("downloaded %.0f MB so far", float64(n)/1e6)
+				if w.is(string(m) + ": " + number + " " + what); !toErr.live {
+					say(string(m), "%s %s", number, what)
+				}
+				speed, due = rate{bytes: got, at: time.Now()}, time.Now().Add(30*time.Second)
+				continue
+			}
+			if !toErr.live && time.Now().Before(due) {
+				continue
+			}
+			note := ""
+			if image != "" {
+				note = amount(got, size, speed.of(got))
+			} else if up {
+				if got, ok := m.received(); ok && speed.of(got) > 1e5 { // else it does not download now
+					note = fmt.Sprintf("%.1f MB/s", speed.speed/1e6)
+				}
 			}
 			if w.says(note); toErr.live {
+				continue
+			}
+			if due = time.Now().Add(time.Minute); image != "" {
+				say(string(m), "downloaded %s", note)
 				continue
 			}
 			if note != "" {
 				note = ", " + note
 			}
-			say(string(m), "still %s after %s%s", step, time.Since(start).Round(time.Second), note)
+			say(string(m), "still %s after %s%s", step, elapsed(time.Since(start)), note)
 		}
 	}()
 	return func() { close(done); end() }
+}
+
+// A rate is how many bytes come in a second. A server sends unevenly, so the last seconds
+// count only a part.
+type rate struct {
+	bytes int64
+	at    time.Time
+	speed float64
+}
+
+func (r *rate) of(bytes int64) float64 {
+	now := float64(max(0, bytes-r.bytes)) / time.Since(r.at).Seconds()
+	if r.speed > 0 {
+		now = 0.7*r.speed + 0.3*now
+	}
+	*r = rate{bytes, time.Now(), now}
+	return now
+}
+
+// amount says how much of a download is done. A server can hide its size, which is then 0.
+func amount(got, size int64, speed float64) string {
+	text := fmt.Sprintf("%.0f MB, %.1f MB/s", float64(got)/1e6, speed/1e6)
+	if size <= 0 {
+		return text
+	}
+	text = fmt.Sprintf("%.0f of %.0f MB, %.1f MB/s", float64(got)/1e6, float64(size)/1e6, speed/1e6)
+	if speed > 0 {
+		left := time.Duration(float64(size-got) / speed * float64(time.Second))
+		if text += ", "; left > 2*time.Minute {
+			text += fmt.Sprintf("%.0fm left", left.Minutes())
+		} else {
+			text += fmt.Sprintf("%s left", max(left.Round(10*time.Second), 10*time.Second))
+		}
+	}
+	return text
+}
+
+// sizeOf asks a server for the size of a file.
+func sizeOf(address string) int64 {
+	stop, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	ask, err := http.NewRequestWithContext(stop, http.MethodHead, address, nil)
+	if err != nil {
+		return 0
+	}
+	answer, err := http.DefaultClient.Do(ask)
+	if err != nil {
+		return 0
+	}
+	defer func() { _ = answer.Body.Close() }()
+	if answer.StatusCode != http.StatusOK {
+		return 0
+	}
+	return answer.ContentLength
 }
 
 // limaDownloads is the folder where Lima keeps the images that it downloads.
@@ -814,7 +907,7 @@ func (m machine) ready() error {
 	if err := m.lima("snapshot", "apply", string(m), "--tag", "built"); err != nil {
 		return err
 	}
-	if err := m.finish(r); err != nil {
+	if err := m.finish(r, ""); err != nil {
 		return err
 	}
 	return m.sign(was[0]) // its script can have changed since the build
