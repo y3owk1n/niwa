@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"embed"
 	"encoding/base64"
@@ -10,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
@@ -84,7 +86,12 @@ func (m machine) lima(args ...string) error { return m.limaQEMU("", args...) }
 
 // limaQEMU also gives QEMU more options, for the commands that start it.
 func (m machine) limaQEMU(options string, args ...string) error {
+	return m.limaUntil(context.Background(), options, args...)
+}
+
+func (m machine) limaUntil(stop context.Context, options string, args ...string) error {
 	c := limactl(append([]string{"--tty=false"}, args...)...)
+	defer context.AfterFunc(stop, func() { _ = c.Process.Kill() })()
 	if options != "" {
 		if err := hostReady(); err != nil {
 			return err
@@ -176,11 +183,95 @@ func (m machine) start() error {
 // Lima chooses a free port for SSH, and another program can take it before QEMU does.
 // A second start gets a new port.
 func (m machine) boot(options, limit string, instance ...string) error {
-	err := m.limaQEMU(options, append([]string{"start", "--timeout", limit}, instance...)...)
+	return m.bootUntil(context.Background(), options, limit, instance...)
+}
+
+func (m machine) bootUntil(stop context.Context, options, limit string, instance ...string) error {
+	err := m.limaUntil(stop, options, append([]string{"start", "--timeout", limit}, instance...)...)
 	if err != nil && strings.Contains(err.Error(), "Could not set up host forwarding rule") {
 		err = m.limaQEMU(options, "start", "--timeout", limit, string(m))
 	}
 	return err
+}
+
+// firstBoot also downloads the image. It changes to Fedora's main server when a mirror is
+// so slow that the download would take hours.
+func (m machine) firstBoot(options, limit, config string) error {
+	slow, leave := context.WithCancel(context.Background())
+	defer leave()
+	done := make(chan struct{})
+	go m.watchMirror(done, leave)
+	err := m.bootUntil(slow, options, limit, "--name", string(m), config)
+	close(done)
+	if slow.Err() == nil {
+		return err
+	}
+	file := filepath.Join(m.dir(), "lima.yaml")
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(file, bytes.ReplaceAll(b, []byte(fedoraMirrors), []byte(fedoraMain)), 0o644); err != nil {
+		return err
+	}
+	return m.boot(options, limit, string(m))
+}
+
+const (
+	fedoraMirrors = "https://download.fedoraproject.org/" // sends you on to a mirror near you
+	fedoraMain    = "https://dl.fedoraproject.org/"
+	slowMirror    = 1e6 // bytes in a second, which is ten minutes for an image
+)
+
+// watchMirror calls leave when Fedora's main server is much faster than the mirror that
+// Lima downloads from. A slow connection makes both slow, and it then stays.
+func (m machine) watchMirror(done <-chan struct{}, leave func()) {
+	every := 15 * time.Second
+	for last := int64(0); ; {
+		select {
+		case <-done:
+			return
+		case <-time.After(every):
+		}
+		now := downloading()
+		speed := float64(now-last) / every.Seconds()
+		known := last > 0 && now >= last
+		if last = now; !known || speed >= slowMirror {
+			continue
+		}
+		config, _ := os.ReadFile(filepath.Join(m.dir(), "lima.yaml"))
+		image := regexp.MustCompile(regexp.QuoteMeta(fedoraMirrors) + `[^"\s]*\.` + arch + `\.qcow2`).Find(config)
+		if image == nil {
+			return // not from Fedora
+		}
+		if other := speedOf(fedoraMain + strings.TrimPrefix(string(image), fedoraMirrors)); other > 3*speed && downloading() > 0 {
+			say(string(m), "the mirror sends %.1f MB/s, so niwa takes Fedora's main server with %.1f MB/s", speed/1e6, other/1e6)
+			leave()
+			return
+		}
+		last, every = 0, 2*every // the measurement takes from the download too
+	}
+}
+
+// speedOf is how many bytes a second a server sends.
+func speedOf(address string) float64 {
+	stop, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	ask, err := http.NewRequestWithContext(stop, http.MethodGet, address, nil)
+	if err != nil {
+		return 0
+	}
+	start := time.Now()
+	answer, err := http.DefaultClient.Do(ask)
+	if err != nil {
+		return 0
+	}
+	defer func() { _ = answer.Body.Close() }()
+	if answer.StatusCode != http.StatusOK {
+		return 0
+	}
+	n, _ := io.Copy(io.Discard, answer.Body)
+	return float64(n) / time.Since(start).Seconds()
 }
 
 // linuxScreen replaces Lima's own graphics card, which has no id and one output.
@@ -422,7 +513,7 @@ func (m machine) build(replace bool) error {
 		go m.watchInstaller()
 	}
 	stop := m.progress("starting " + r.image)
-	err = m.boot(options, limit, "--name", string(m), f.Name())
+	err = m.firstBoot(options, limit, f.Name())
 	stop()
 	if err != nil {
 		return err
