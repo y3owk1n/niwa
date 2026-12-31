@@ -386,6 +386,25 @@ func (w windows) script(text string) ([]string, io.Reader) {
 	return []string{"powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", readScript}, windowsInput(anyText(text))
 }
 
+// anyText is a script for PowerShell that reads and prints characters of any language.
+// Windows would read the input in its old code page. As in bash, the last command decides the
+// exit code.
+func anyText(script string) string {
+	script += "\nif (-not $?) { if ($LASTEXITCODE) { exit $LASTEXITCODE }; exit 1 }"
+	return `$ProgressPreference = 'SilentlyContinue'
+[Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
+iex ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('` + base64.StdEncoding.EncodeToString([]byte(script)) + `')))`
+}
+
+// words splits a command for Windows. Quotes keep a path with spaces together.
+func words(command string) []string {
+	var all []string
+	for _, w := range regexp.MustCompile(`(?:[^\s"]|"[^"]*")+`).FindAllString(command, -1) {
+		all = append(all, strings.ReplaceAll(w, `"`, ""))
+	}
+	return all
+}
+
 func (w windows) folder(tool string) string { return `C:\opt\` + tool }
 
 func (w windows) unpack(folder string, names []string) string {

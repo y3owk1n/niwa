@@ -1,30 +1,19 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	_ "embed"
-	"encoding/base64"
 	"errors"
 	"fmt"
-	"image"
-	"image/jpeg"
-	"io"
-	"math"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
-	"time"
 
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/y3owk1n/yomi/models/auto"
-	"golang.org/x/image/draw"
 )
 
 // A server gives an AI the commands of niwa over the Model Context Protocol. Each tool
@@ -36,10 +25,6 @@ type server struct {
 	mu   sync.Mutex
 	jobs []*job
 }
-
-// patience is how long a tool waits for a command. Many clients give up on a tool after a
-// minute, and a build takes several.
-const patience = 45 * time.Second
 
 const mcpInstructions = `Run and test any program on disposable Linux and Windows desktops, which are virtual machines on this computer. A fresh start takes about a second and undoes everything on a machine, so install, delete, and break what you like there.
 
@@ -200,147 +185,6 @@ func answer(text string) *mcp.CallToolResult {
 	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: text}}}
 }
 
-// An after makes the result of a tool from what its commands printed.
-type after func(ctx context.Context, output string, err error) (*mcp.CallToolResult, error)
-
-// printed is the result when nothing else has to happen.
-func printed(_ context.Context, output string, err error) (*mcp.CallToolResult, error) {
-	switch {
-	case err != nil && output == "":
-		return nil, err
-	case err != nil:
-		return nil, errors.New(output)
-	case output == "":
-		output = "done"
-	}
-	return answer(output), nil
-}
-
-// A job is a niwa command. It goes on when its tool stops waiting.
-type job struct {
-	number int
-	what   string
-	stop   func()
-	done   chan struct{}
-	then   after
-
-	mu     sync.Mutex
-	output []byte
-	cut    int // bytes that are gone from the middle of output
-	err    error
-}
-
-func (j *job) Write(b []byte) (int, error) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	j.output = append(j.output, b...)
-	if over := len(j.output) - mostOutput; over > mostOutput { // a program can print without end
-		j.output = append(j.output[:mostOutput/4], j.output[mostOutput/4+over:]...)
-		j.cut += over
-	}
-	return len(b), nil
-}
-
-func (j *job) said() string {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	return strings.TrimSpace(brief(string(j.output), j.cut))
-}
-
-const mostOutput = 16000
-
-// brief keeps the start and the end of a long output, because a model has to read it.
-// Some of the middle can be cut already.
-func brief(text string, cut int) string {
-	const most = mostOutput
-	if cut += len(text) - most; cut <= 0 {
-		return text
-	}
-	return fmt.Sprintf("%s\n[%d characters left out, write the output to a file to read all of it]\n%s",
-		strings.ToValidUTF8(text[:most/4], ""), cut, strings.ToValidUTF8(text[len(text)-most*3/4:], ""))
-}
-
-// niwa runs commands one after another, and waits for a while.
-func (s *server) niwa(ctx context.Context, r *mcp.CallToolRequest, then after, commands ...[]string) (*mcp.CallToolResult, error) {
-	return s.feed(ctx, r, nil, then, commands...)
-}
-
-// feed is niwa for commands that read an input.
-func (s *server) feed(ctx context.Context, r *mcp.CallToolRequest, in io.Reader, then after, commands ...[]string) (*mcp.CallToolResult, error) {
-	life, stop := context.WithCancel(context.Background()) // it outlives this call
-	j := &job{stop: stop, done: make(chan struct{}), then: then, what: "niwa " + strings.Join(commands[0], " ")}
-	s.mu.Lock()
-	s.jobs = append(s.jobs, j)
-	j.number = len(s.jobs)
-	s.mu.Unlock()
-	go func() {
-		defer close(j.done)
-		defer stop()
-		for _, args := range commands {
-			c := exec.CommandContext(life, s.self, args...)
-			c.Stdin, c.Stdout, c.Stderr = in, j, j
-			// An interrupt for all that it started, as Ctrl+C does.
-			c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-			c.Cancel = func() error { return syscall.Kill(-c.Process.Pid, syscall.SIGINT) }
-			c.WaitDelay = 10 * time.Second
-			if j.err = c.Run(); j.err != nil {
-				return
-			}
-		}
-	}()
-	return s.await(ctx, r, j)
-}
-
-// end stops the jobs that still run, because nobody waits for them any more.
-func (s *server) end() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, j := range s.jobs {
-		j.stop()
-	}
-	for _, j := range s.jobs {
-		<-j.done
-	}
-}
-
-func (s *server) await(ctx context.Context, r *mcp.CallToolRequest, j *job) (*mcp.CallToolResult, error) {
-	end := time.After(patience)
-	tick := time.NewTicker(5 * time.Second)
-	defer tick.Stop()
-	for n := 1.0; ; n++ {
-		select {
-		case <-j.done:
-			return j.then(ctx, j.said(), j.err)
-		case <-ctx.Done():
-			j.stop() // the client does not want it any more
-			return nil, ctx.Err()
-		case <-end:
-			return answer(fmt.Sprintf("%s still runs as job %d. Call wait with that number to go on waiting. It printed so far:\n%s", j.what, j.number, j.said())), nil
-		case <-tick.C:
-			if token := r.Params.GetProgressToken(); token != nil {
-				last := j.said()
-				_ = r.Session.NotifyProgress(ctx, &mcp.ProgressNotificationParams{ProgressToken: token, Progress: n, Message: last[strings.LastIndex(last, "\n")+1:]})
-			}
-		}
-	}
-}
-
-func (s *server) wait(ctx context.Context, r *mcp.CallToolRequest, in waitInput) (*mcp.CallToolResult, error) {
-	s.mu.Lock()
-	if in.Job < 1 || in.Job > len(s.jobs) {
-		s.mu.Unlock()
-		return nil, fmt.Errorf("there is no job %d", in.Job)
-	}
-	j := s.jobs[in.Job-1]
-	s.mu.Unlock()
-	if in.Stop {
-		j.stop()
-		<-j.done
-		return answer("stopped\n" + j.said()), nil
-	}
-	return s.await(ctx, r, j)
-}
-
 // named returns the machine that a name means here. The name must not be a flag.
 func named(name string) (machine, error) {
 	if name == "" || strings.HasPrefix(name, "-") {
@@ -452,16 +296,6 @@ func (s *server) run(ctx context.Context, r *mcp.CallToolRequest, in runInput) (
 	}, append([]string{"run", in.Machine}, command...))
 }
 
-// anyText is a script for PowerShell that reads and prints characters of any language.
-// Windows would read the input in its old code page. As in bash, the last command decides the
-// exit code.
-func anyText(script string) string {
-	script += "\nif (-not $?) { if ($LASTEXITCODE) { exit $LASTEXITCODE }; exit 1 }"
-	return `$ProgressPreference = 'SilentlyContinue'
-[Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
-iex ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('` + base64.StdEncoding.EncodeToString([]byte(script)) + `')))`
-}
-
 func (s *server) open(ctx context.Context, r *mcp.CallToolRequest, in openInput) (*mcp.CallToolResult, error) {
 	m, monitor, err := in.place()
 	if err != nil {
@@ -488,216 +322,6 @@ func (s *server) open(ctx context.Context, r *mcp.CallToolRequest, in openInput)
 		}
 		return out, nil
 	}, args)
-}
-
-// words splits a command for Windows. Quotes keep a path with spaces together.
-func words(command string) []string {
-	var all []string
-	for _, w := range regexp.MustCompile(`(?:[^\s"]|"[^"]*")+`).FindAllString(command, -1) {
-		all = append(all, strings.ReplaceAll(w, `"`, ""))
-	}
-	return all
-}
-
-func (s *server) act(ctx context.Context, _ *mcp.CallToolRequest, in actInput) (*mcp.CallToolResult, error) {
-	m, monitor, err := in.place()
-	if err != nil {
-		return nil, err
-	}
-	p, err := m.look(monitor)
-	if err != nil {
-		return nil, err
-	}
-	for i, a := range in.Actions {
-		commands, err := a.commands(in.Machine, monitor, p)
-		for _, args := range commands {
-			if err != nil {
-				break
-			}
-			var out []byte
-			if out, err = exec.CommandContext(ctx, s.self, args...).CombinedOutput(); err != nil {
-				err = errors.New(strings.TrimSpace(string(out)))
-			}
-		}
-		if err == nil && a.Do == "wait" {
-			select {
-			case <-ctx.Done():
-				return nil, ctx.Err()
-			case <-time.After(time.Duration(min(a.Seconds, 30) * float64(time.Second))):
-			}
-		}
-		if err != nil {
-			return s.shown(m, monitor, "", fmt.Errorf("action %d, %s, failed, and nothing after it happened: %w", i+1, a.Do, err))
-		}
-	}
-	return s.shown(m, monitor, "", nil)
-}
-
-// commands are the niwa commands for an action.
-func (a action) commands(name string, monitor int, p picture) ([][]string, error) {
-	on := []string{"--monitor", strconv.Itoa(monitor)}
-	w, h := fit(p.w, p.h)
-	pixel := func(x, y int) ([]string, error) {
-		if x < 0 || y < 0 || x >= w || y >= h {
-			return nil, fmt.Errorf("%d,%d is not on the screenshot, which has %dx%d pixels", x, y, w, h)
-		}
-		at := func(v, shown, size int) string {
-			return strconv.Itoa(int((float64(v) + 0.5) * float64(size) / float64(shown)))
-		}
-		return []string{at(x, w, p.w), at(y, h, p.h)}, nil
-	}
-	at, err := pixel(a.X, a.Y)
-	kinds := map[string][]string{"click": nil, "double_click": {"double"}, "right_click": {"right"}, "middle_click": {"middle"}}
-	if kind, ok := kinds[a.Do]; ok {
-		if a.Text != "" {
-			return [][]string{append(append([]string{"click", "--wait", "5", "--text=" + a.Text}, on...), append([]string{name}, kind...)...)}, nil
-		}
-		return [][]string{append(append(append([]string{"click"}, on...), name), append(at, kind...)...)}, err
-	}
-	switch a.Do {
-	case "move":
-		return [][]string{append(append(append([]string{"move"}, on...), name), at...)}, err
-	case "drag":
-		to, toErr := pixel(a.ToX, a.ToY)
-		return [][]string{append(append(append(append([]string{"drag"}, on...), name), at...), to...)}, errors.Join(err, toErr)
-	case "scroll":
-		steps := a.Steps
-		if steps == 0 {
-			steps = 3
-		}
-		turn := []string{"scroll", name, a.Direction, strconv.Itoa(steps)}
-		if a.X == 0 && a.Y == 0 {
-			return [][]string{turn}, nil
-		}
-		return [][]string{append(append(append([]string{"move"}, on...), name), at...), turn}, err
-	case "type":
-		return [][]string{{"type", name, a.Text}}, nil
-	case "paste":
-		return [][]string{{"clipboard", name, a.Text}, {"key", name, "ctrl+v"}}, nil
-	case "key":
-		return [][]string{{"key", name, a.Keys}}, nil
-	case "wait":
-		return nil, nil
-	}
-	return nil, fmt.Errorf("%q is not an action", a.Do)
-}
-
-func (o onScreen) place() (m machine, monitor int, err error) {
-	if m, err = named(o.Machine); err != nil {
-		return "", 0, err
-	}
-	if o.Monitor < 0 || o.Monitor > 2 {
-		return "", 0, errors.New("monitor is 1 or 2")
-	}
-	return m, max(1, o.Monitor), m.on()
-}
-
-// fit is the size of the picture that a model gets. A larger one would be made smaller
-// on the way, and the places that the model then names would be wrong.
-func fit(w, h int) (int, int) {
-	const side, area = 1568, 1_150_000
-	by := min(1, side/float64(max(w, h)), math.Sqrt(area/float64(w*h)))
-	return int(float64(w) * by), int(float64(h) * by)
-}
-
-func encode(from image.Image, part image.Rectangle, w, h int) (*mcp.ImageContent, error) {
-	to := image.NewRGBA(image.Rect(0, 0, w, h))
-	draw.CatmullRom.Scale(to, to.Bounds(), from, part, draw.Src, nil)
-	var b bytes.Buffer
-	if err := jpeg.Encode(&b, to, &jpeg.Options{Quality: 90}); err != nil {
-		return nil, err
-	}
-	return &mcp.ImageContent{Data: b.Bytes(), MIMEType: "image/jpeg"}, nil
-}
-
-// look returns the screen once it stands still, or after two seconds.
-func (s *server) look(m machine, monitor int, before string) (*mcp.CallToolResult, error) {
-	_ = m.still(monitor, 2*time.Second) // a cursor can blink
-	p, err := m.look(monitor)
-	if err != nil {
-		return nil, err
-	}
-	w, h := fit(p.w, p.h)
-	shot, err := encode(p.image(), image.Rect(0, 0, p.w, p.h), w, h)
-	if err != nil {
-		return nil, err
-	}
-	text := &mcp.TextContent{Text: fmt.Sprintf("%sThe screenshot of monitor %d has %dx%d pixels.", before, monitor, w, h)}
-	return &mcp.CallToolResult{Content: []mcp.Content{text, shot}}, nil
-}
-
-// shown is look for a tool that did something. After an error, the screen can say why.
-func (s *server) shown(m machine, monitor int, output string, failed error) (*mcp.CallToolResult, error) {
-	before := ""
-	if failed != nil {
-		if before = output; before == "" {
-			before = failed.Error()
-		}
-		before += "\n"
-	}
-	out, err := s.look(m, monitor, before)
-	if err != nil {
-		return nil, errors.Join(failed, err)
-	}
-	out.IsError = failed != nil
-	return out, nil
-}
-
-func (s *server) shot(_ context.Context, _ *mcp.CallToolRequest, in shotInput) (*mcp.CallToolResult, error) {
-	m, monitor, err := in.place()
-	if err != nil {
-		return nil, err
-	}
-	if in.Region == nil {
-		return s.look(m, monitor, "")
-	}
-	p, err := m.picture(monitor)
-	if err != nil {
-		return nil, err
-	}
-	w, h := fit(p.w, p.h)
-	x, y := float64(p.w)/float64(w), float64(p.h)/float64(h)
-	part := image.Rect(int(float64(in.Region.X)*x), int(float64(in.Region.Y)*y),
-		int(float64(in.Region.X+in.Region.Width)*x), int(float64(in.Region.Y+in.Region.Height)*y)).Intersect(image.Rect(0, 0, p.w, p.h))
-	if part.Empty() {
-		return nil, fmt.Errorf("the region is not on the screenshot, which has %dx%d pixels", w, h)
-	}
-	w, h = fit(part.Dx()*3, part.Dy()*3)
-	shot, err := encode(p.image(), part, w, h)
-	if err != nil {
-		return nil, err
-	}
-	text := &mcp.TextContent{Text: fmt.Sprintf("This is only the region, %.3g times as large. For act, count from the whole screenshot.", float64(w)/float64(part.Dx())*x)}
-	return &mcp.CallToolResult{Content: []mcp.Content{text, shot}}, nil
-}
-
-func (s *server) read(ctx context.Context, _ *mcp.CallToolRequest, in onScreen) (*mcp.CallToolResult, error) {
-	m, monitor, err := in.place()
-	if err != nil {
-		return nil, err
-	}
-	reader, err := auto.New()
-	if err != nil {
-		return nil, err
-	}
-	p, err := m.look(monitor)
-	if err != nil {
-		return nil, err
-	}
-	lines, err := reader.Read(ctx, p.image(), 1)
-	if err != nil {
-		return nil, err
-	}
-	w, h := fit(p.w, p.h)
-	var out strings.Builder
-	for _, l := range lines {
-		middle := l.Box.Min.Add(l.Box.Max)
-		fmt.Fprintln(&out, middle.X*w/p.w/2, middle.Y*h/p.h/2, lineText(l))
-	}
-	if out.Len() == 0 {
-		return answer("there is no text on the screen"), nil
-	}
-	return answer(out.String()), nil
 }
 
 func (s *server) log(_ context.Context, _ *mcp.CallToolRequest, in onScreen) (*mcp.CallToolResult, error) {
@@ -768,18 +392,4 @@ func (s *server) check(ctx context.Context, r *mcp.CallToolRequest, in checkInpu
 		}
 		return out, nil
 	}, args)
-}
-
-func pngFile(path string) (*mcp.ImageContent, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	from, _, err := image.Decode(f)
-	if err != nil {
-		return nil, err
-	}
-	w, h := fit(from.Bounds().Dx(), from.Bounds().Dy())
-	return encode(from, from.Bounds(), w, h)
 }

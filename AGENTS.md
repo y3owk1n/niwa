@@ -27,7 +27,7 @@ Each command is a function in a `cmd_` file, with its help. `main.go` puts them 
 What differs between Linux and Windows is behind the interface in `guest.go`, so no other
 file asks which system a machine runs. A change to a command
 updates `docs/reference.md` and `skills/niwa/SKILL.md`, when they name that command, in the
-same commit. The tools of `niwa mcp` are in `mcp.go`.
+same commit. The tools of `niwa mcp` are in the `mcp` files.
 
 ## Try a change
 
