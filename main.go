@@ -2,6 +2,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"image"
@@ -213,7 +214,7 @@ func commands() *cobra.Command {
 		if err := m.on(); err != nil {
 			return err
 		}
-		app, _, log, err := m.logSince("", 0)
+		app, _, log, err := m.logSince(context.Background(), "", 0)
 		if err != nil {
 			return err
 		}
@@ -288,8 +289,11 @@ func commands() *cobra.Command {
 				return start()
 			}
 			_, err := m.appears(limit(), start, m.appFailed, 1, 2)
-			if err != nil {
-				err = fmt.Errorf("%w\n%s", err, tail(m.appLog(), 10))
+			if err == nil {
+				return nil
+			}
+			if log := tail(m.appLog(), 10); log != "" {
+				err = fmt.Errorf("%w\n%s", err, log)
 			}
 			return err
 		})), "the program shows something on the screen"),
