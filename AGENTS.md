@@ -23,7 +23,9 @@ belongs in the repo of that tool, or in its folder in `examples`.
 | How niwa runs on Linux and in WSL2 | `docs/linux.md` |
 | Why macOS does not work yet | `docs/macos.md` |
 
-The commands are in `main.go`, and the help comes from there. A change to a command
+Each command is a function in a `cmd_` file, with its help. `main.go` puts them in order.
+What differs between Linux and Windows is behind the interface in `guest.go`, so no other
+file asks which system a machine runs. A change to a command
 updates `docs/reference.md` and `skills/niwa/SKILL.md`, when they name that command, in the
 same commit. The tools of `niwa mcp` are in `mcp.go`.
 
