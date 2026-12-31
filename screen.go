@@ -432,7 +432,16 @@ func (m machine) monitors(count string) error {
 	if m.windows() {
 		return m.windowsMonitors(count)
 	}
-	return m.desktopScript("monitors", count)
+	if err := m.desktopScript("monitors", count); err != nil {
+		return err
+	}
+	// GNOME keeps the windows on a monitor for some seconds after it is gone.
+	for end := time.Now().Add(8 * time.Second); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		if strconv.Itoa(len(m.layout())) == count {
+			return nil
+		}
+	}
+	return fmt.Errorf("the desktop of %s does not follow, look with: niwa monitors %s", m, m)
 }
 
 func (m machine) desktopScript(name string, args ...string) error {
