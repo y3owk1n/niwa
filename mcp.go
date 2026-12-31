@@ -225,30 +225,39 @@ type job struct {
 	then   after
 
 	mu     sync.Mutex
-	output bytes.Buffer
+	output []byte
+	cut    int // bytes that are gone from the middle of output
 	err    error
 }
 
 func (j *job) Write(b []byte) (int, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	return j.output.Write(b)
+	j.output = append(j.output, b...)
+	if over := len(j.output) - mostOutput; over > mostOutput { // a program can print without end
+		j.output = append(j.output[:mostOutput/4], j.output[mostOutput/4+over:]...)
+		j.cut += over
+	}
+	return len(b), nil
 }
 
 func (j *job) said() string {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	return strings.TrimSpace(brief(j.output.String()))
+	return strings.TrimSpace(brief(string(j.output), j.cut))
 }
 
+const mostOutput = 16000
+
 // brief keeps the start and the end of a long output, because a model has to read it.
-func brief(text string) string {
-	const most = 16000
-	if len(text) <= most {
+// Some of the middle can be cut already.
+func brief(text string, cut int) string {
+	const most = mostOutput
+	if cut += len(text) - most; cut <= 0 {
 		return text
 	}
 	return fmt.Sprintf("%s\n[%d characters left out, write the output to a file to read all of it]\n%s",
-		strings.ToValidUTF8(text[:most/4], ""), len(text)-most, strings.ToValidUTF8(text[len(text)-most*3/4:], ""))
+		strings.ToValidUTF8(text[:most/4], ""), cut, strings.ToValidUTF8(text[len(text)-most*3/4:], ""))
 }
 
 // niwa runs commands one after another, and waits for a while.
@@ -712,7 +721,7 @@ func (s *server) log(_ context.Context, _ *mcp.CallToolRequest, in onScreen) (*m
 	if err != nil {
 		return nil, err
 	}
-	log := brief(string(m.appLog()))
+	log := brief(string(m.appLog()), 0)
 	if log == "" {
 		log = "it printed nothing"
 	}
