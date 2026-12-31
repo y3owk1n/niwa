@@ -11,8 +11,11 @@ niwa start neru-build
 git -C "$src" ls-files -z --cached --others --exclude-standard | (cd "$src" && while IFS= read -r -d '' f; do [ ! -f "$f" ] || printf '%s\0' "$f"; done) |
   COPYFILE_DISABLE=1 tar --no-xattrs -C "$src" --null -T - -cf - |
   niwa run neru-build sh -c 'rm -rf ~/neru && mkdir ~/neru && tar -xf - -C ~/neru'
-niwa run neru-build sh -c 'cd ~/neru && export GOFLAGS=-buildvcs=false CGO_CFLAGS_ALLOW=-fno-strict-overflow
-  CGO_ENABLED=1 go build -o ~/neru-linux ./cmd/neru && CGO_ENABLED=0 GOOS=windows go build -o ~/neru.exe ./cmd/neru' < /dev/null
+niwa run neru-build sh -ec 'cd ~/neru; export GOFLAGS=-buildvcs=false CGO_CFLAGS_ALLOW=-fno-strict-overflow
+  CGO_ENABLED=1 go build -o ~/neru-linux ./cmd/neru
+  # The manifest tells Windows that Neru knows about scales, as in its releases.
+  (cd cmd/neru && go run github.com/tc-hib/go-winres@v0.3.3 simply --icon ../../assets/neru-appicon.png --manifest gui --arch "$(go env GOARCH)")
+  CGO_ENABLED=0 GOOS=windows go build -o ~/neru.exe ./cmd/neru' < /dev/null
 niwa run neru-build sh -c 'cat ~/neru-linux' < /dev/null > build/neru
 niwa run neru-build sh -c 'cat ~/neru.exe' < /dev/null > build/neru.exe
 chmod 755 build/neru
