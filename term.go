@@ -235,3 +235,8 @@ func elapsed(d time.Duration) string {
 	}
 	return d.Round(time.Second).String()
 }
+
+func tail(b []byte, n int) string {
+	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+	return strings.Join(lines[max(0, len(lines)-n):], "\n")
+}

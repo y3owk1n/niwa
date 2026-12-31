@@ -152,7 +152,7 @@ verified = 'sigstore'
 [[package]]
 name = 'qemu'
 ref = './.oku/qemu.toml'
-manifest_sha256 = '7896714ea85f0c9356144d325ea8023c23d67855767b22796e5bcc9dfec17f09'
+manifest_sha256 = 'dbe00e5355644d70d3c4dadb666afdb85e0c5e12b92653bf38d37ac77604da4e'
 version = '11.2.0'
 signer_workflow = 'y3owk1n/niwa/.github/workflows/qemu.yml'
 

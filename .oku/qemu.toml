@@ -1,6 +1,6 @@
 # The QEMU project publishes no programs. For Linux, this takes the ones that niwa
 # builds with qemu/build.sh, which need no library. Many distributions have a QEMU
-# that niwa cannot use, see qemuSaves in machine.go.
+# that niwa cannot use, see qemuSaves in build.go.
 #
 # For Macs with Apple silicon, it takes Homebrew's packages of QEMU and of the
 # libraries it needs. Homebrew itself is not used. Each line of the list is a
