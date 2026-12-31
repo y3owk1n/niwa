@@ -439,6 +439,11 @@ func (m machine) view() error {
 		return err
 	}
 	defer q.conn.Close()
+	if m.windows() { // a viewer sends places, which the mouse cannot take
+		if err := q.use(true); err != nil {
+			return err
+		}
+	}
 	password := rand.Text()[:8] // VNC reads no more than 8 characters
 	if err := q.do("set_password", map[string]any{"protocol": "vnc", "password": password}); err != nil {
 		return err
