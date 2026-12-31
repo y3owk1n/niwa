@@ -18,12 +18,14 @@ belongs in the repo of that tool, or in its folder in `examples`.
 | How a user tests a tool | `docs/test-a-tool.md` |
 | How to add a machine | `docs/add-a-machine.md` |
 | Every key, header, variable, and path | `docs/reference.md` |
+| How an AI uses niwa | `docs/ai.md` |
 | What differs on Windows | `docs/windows.md` |
 | How niwa runs on Linux and in WSL2 | `docs/linux.md` |
 | Why macOS does not work yet | `docs/macos.md` |
 
 The commands are in `main.go`, and the help comes from there. A change to a command
-updates `docs/reference.md`, when it names that command, in the same commit.
+updates `docs/reference.md` and `skills/niwa/SKILL.md`, when they name that command, in the
+same commit. The tools of `niwa mcp` are in `mcp.go`.
 
 ## Try a change
 

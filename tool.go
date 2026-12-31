@@ -164,6 +164,14 @@ func (t *tool) push(m machine) error {
 	return t.copyIn(m, paths)
 }
 
+// folder is where the files of the tool are on a machine.
+func (t *tool) folder(m machine) string {
+	if m.windows() {
+		return `C:\opt\` + t.Name
+	}
+	return "/opt/" + t.Name
+}
+
 // copyIn puts files and folders in the folder of the tool on the machine.
 func (t *tool) copyIn(m machine, paths []string) error {
 	var pack, names []string
@@ -175,14 +183,13 @@ func (t *tool) copyIn(m machine, paths []string) error {
 		names = append(names, filepath.Base(path))
 	}
 	// Removing the old copy first lets a running program be replaced.
-	dir := "/opt/" + t.Name
+	dir := t.folder(m)
 	script := "sudo mkdir -p " + dir + " && cd " + dir + " && sudo rm -rf --"
 	for _, n := range names {
 		script += " " + quote(n)
 	}
 	script += " && sudo tar --no-same-owner -xf - && sudo chmod -R a+rX ."
 	if m.windows() {
-		dir = `C:\opt\` + t.Name
 		script = `(mkdir "` + dir + `"`
 		for _, n := range names {
 			script += fmt.Sprintf(` & rmdir /s /q "%[1]s\%[2]s" & del /q "%[1]s\%[2]s"`, dir, n)

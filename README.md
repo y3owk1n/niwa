@@ -53,6 +53,12 @@ in any language.
 
 ![niwa opens a text editor from the launcher of KDE Plasma, types a sentence, and drags the window.](docs/demos/terminal.gif)
 
+### Let an AI test for you
+
+An AI app can start a desktop, copy your program in, click through it, and look at the
+screen. niwa has a server for the Model Context Protocol, and a guide for an AI that has
+only a shell. [Let an AI use niwa](docs/ai.md) shows how to connect one.
+
 ## Requirements
 
 - A Mac with Apple silicon, [Linux with KVM](docs/linux.md#linux), or
@@ -133,6 +139,7 @@ monitors. `niwa machines` lists the machines.
   with one monitor or two.
 - [Add a machine](docs/add-a-machine.md) shows how to add another Linux system, in
   your own repo or in niwa.
+- [Let an AI use niwa](docs/ai.md) shows how to connect an AI app, or an AI in a terminal.
 - [Use niwa on Linux or Windows](docs/linux.md) shows how to set up KVM and WSL2, and
   how to run niwa in CI.
 - [Test on Windows](docs/windows.md) shows how to build the Windows machine, and

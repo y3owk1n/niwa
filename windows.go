@@ -383,7 +383,10 @@ func (m machine) openEdgeOnce() error {
 
 // windowsScript runs what windowsInput gives it, because a command line has at most 8191
 // characters.
-const windowsScript = `powershell -NoProfile -ExecutionPolicy Bypass -Command "$script = while ($null -ne ($line = [Console]::In.ReadLine()) -and $line -ne '#end') { $line }; iex ($script -join [char]10)"`
+const (
+	windowsScript = `powershell -NoProfile -ExecutionPolicy Bypass -Command "` + readScript + `"`
+	readScript    = `$script = while ($null -ne ($line = [Console]::In.ReadLine()) -and $line -ne '#end') { $line }; iex ($script -join [char]10)`
+)
 
 // windowsInput marks the end of a script. The SSH server of Windows can lose the end of the
 // input, and PowerShell would then wait for it forever.
