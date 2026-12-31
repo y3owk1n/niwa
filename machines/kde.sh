@@ -20,7 +20,7 @@ find_mode "$1" "$2" || {
   kscreen-doctor "output.$o.addCustomMode.$1.$2.60000.reduced"
   for _ in $(seq 20); do find_mode "$1" "$2" && break; sleep 0.1; done
 }
-[ -n "$mode" ] || { echo "$o does not take $1x$2" >&2; exit 1; }
+[ -n "$mode" ] || { echo "KDE does not take $1x$2, use a width that is a multiple of 8, such as $(($1 / 8 * 8))x$2" >&2; exit 1; }
 kscreen-doctor "output.$o.mode.${mode%%:*}" "output.$o.scale.$3" && /etc/niwa/place
 X
 # Puts the second monitor right of the first. Some desktops leave a gap, or swap them.
