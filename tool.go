@@ -846,7 +846,7 @@ func (t *tool) failure(m machine, check string) string {
 // resets it. It returns the lines that name the files.
 func (t *tool) evidence(m machine, dir string) (lines string) {
 	all, err := m.askLayout()
-	if err != nil { // QEMU still has the picture
+	if err != nil && !errors.Is(err, errNoDesktop) { // QEMU still has the picture
 		lines, all = "\n"+errFrozen.Error(), make([]box, 1)
 	}
 	for i := range all {
