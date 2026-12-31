@@ -342,7 +342,14 @@ func commands() *cobra.Command {
 			return m.scroll(args[0], steps[0])
 		}),
 		waiting(onMonitor(onMachine("shot MACHINE [FILE.png]", "Save a screenshot", func(m machine, args []string) error {
-			file := append(args, string(m)+".png")[0]
+			file := filepath.Join(home(), "shots", string(m)+time.Now().Format("-2006-01-02-150405.000")+".png")
+			if len(args) > 0 {
+				file = args[0]
+			} else if err := m.on(); err != nil {
+				return err
+			} else if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+				return err
+			}
 			var moving error
 			if wait > 0 {
 				moving = m.still(monitor, limit())
@@ -443,7 +450,8 @@ var examples = map[string]string{
 	"move":   `  niwa move gnome 640 400`,
 	"drag":   `  niwa drag gnome 640 400 900 400`,
 	"scroll": `  niwa scroll gnome down 3`,
-	"shot": `  niwa shot gnome before.png
+	"shot": `  niwa shot gnome                 # to ~/.niwa/shots, which niwa clean empties
+  niwa shot gnome before.png
   niwa shot gnome --monitor 2 --wait 5`,
 	"find": `  niwa find gnome ff00ff --wait 10
   niwa find gnome --text "Sign in"`,

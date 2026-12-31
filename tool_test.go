@@ -124,7 +124,7 @@ func TestClean(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", "")
 	t.Setenv("NIWA_HOME", home)
 	keep := []string{"lima/windows/disk", "lima/windows/iso", "lima/half/disk", "lima/half/iso"}
-	drop := []string{"cache/fedora-44/a.rpm", "failed/x/fedora/greets/app.log"}
+	drop := []string{"cache/fedora-44/a.rpm", "failed/x/fedora/greets/app.log", "shots/gnome.png"}
 	for _, f := range append([]string{"lima/windows/win-done-installation"}, append(keep, drop...)...) {
 		f = filepath.Join(home, f)
 		if err := errors.Join(os.MkdirAll(filepath.Dir(f), 0o755), os.WriteFile(f, make([]byte, 2<<20), 0o644)); err != nil {
