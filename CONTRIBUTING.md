@@ -22,7 +22,8 @@ folder. `just build` writes `bin/niwa`.
    builds niwa. CI runs the same command.
 2. Run `just e2e`. It builds the plain Fedora machine and tests a small tool on
    it. CI does the same on Linux, and also runs the checks of `examples/window` on
-   Sway.
+   Sway. After a change to a machine, or to the code that builds and drives one, CI
+   runs them on every Linux desktop.
 3. If you changed a desktop machine, run `niwa create --again` for it, and look at
    the result with `niwa shot`.
 

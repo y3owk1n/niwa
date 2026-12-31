@@ -1,14 +1,28 @@
 name: machines
 
 # The distros and desktops change without a change here. Once a week, and after a change
-# to a recipe, this builds every Linux machine anew and runs a few checks on it. When a
-# scheduled run fails, GitHub sends an email.
+# to a recipe or to the code that builds and drives a machine, this builds every Linux
+# machine anew and runs a few checks on it. When a scheduled run fails, GitHub sends an
+# email.
 on:
   schedule:
     - cron: "17 3 * * 1"
   workflow_dispatch:
   pull_request:
-    paths: ["machines/**", .github/workflows/machines.yml]
+    paths:
+      - "machines/**"
+      - .github/workflows/machines.yml
+      - app.go
+      - build.go
+      - guest.go
+      - input.go
+      - lima.go
+      - linux.go
+      - machine.go
+      - screen.go
+      - session.go
+      - state.go
+      - text.go
 
 permissions:
   contents: read
