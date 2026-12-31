@@ -43,7 +43,11 @@ func (m machine) findText(monitor int, text string, limit time.Duration) ([]imag
 				all = append(all, t)
 			}
 		}
-		err = fmt.Errorf("%w, only: %s", err, strings.Join(all, " | "))
+		if all == nil {
+			err = fmt.Errorf("%w, and no other text", err)
+		} else {
+			err = fmt.Errorf("%w, only: %s", err, strings.Join(all, " | "))
+		}
 	}
 	return found, err
 }
