@@ -396,3 +396,29 @@ func TestToolMachines(t *testing.T) {
 		})
 	}
 }
+
+// An AI names pixels of the smaller picture that it got, and niwa has to click the same
+// place on the screen.
+func TestActionPlaces(t *testing.T) {
+	screen := picture{w: 3840, h: 2160}
+	w, h := fit(screen.w, screen.h)
+	for name, c := range map[string]struct {
+		do   action
+		want string
+	}{
+		"middle":       {action{Do: "click", X: w / 2, Y: h / 2}, "click --monitor 2 kde 1920 1081"},
+		"double click": {action{Do: "double_click"}, "click --monitor 2 kde 1 1 double"},
+		"off screen":   {action{Do: "click", X: w}, "is not on the screenshot"},
+		"drag off":     {action{Do: "drag", ToY: h}, "is not on the screenshot"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got, err := c.do.commands("kde", 2, screen)
+			if err != nil {
+				got = [][]string{{err.Error()}}
+			}
+			if line := strings.Join(got[0], " "); !strings.Contains(line, c.want) {
+				t.Fatalf("got %q, want %q", line, c.want)
+			}
+		})
+	}
+}

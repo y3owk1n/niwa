@@ -370,6 +370,13 @@ func commands() *cobra.Command {
 			return m.screen(monitor, args)
 		})),
 	)
+	group("For an AI",
+		&cobra.Command{Use: "mcp", Short: "Let an AI app use niwa, over the Model Context Protocol", Args: cobra.NoArgs, RunE: func(c *cobra.Command, _ []string) error { return serveMCP(c.Context()) }},
+		&cobra.Command{Use: "guide", Short: "Print how to test with niwa, for an AI that has a shell", Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error {
+			fmt.Print(agentGuide())
+			return nil
+		}},
+	)
 	return root
 }
 
