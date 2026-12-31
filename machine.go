@@ -1187,7 +1187,26 @@ func (m machine) app(args []string) error {
 		}
 		return m.ssh(command, strings.NewReader(script), os.Stdout, os.Stderr, m.inWindowsSession()...)
 	}
-	return m.ssh(inSession([]string{"sh", "-c", `rm -f /tmp/app.log; setsid "$@" > /tmp/app.log 2>&1 < /dev/null &`, "sh"}, args...), nil, os.Stdout, os.Stderr)
+	// An older app still has the removed app.exit open, and cannot write to the new one.
+	return m.ssh(inSession([]string{"sh", "-c", `rm -f /tmp/app.log /tmp/app.exit
+setsid sh -c '"$@" 3>&-; echo $? >&3' sh "$@" > /tmp/app.log 2>&1 < /dev/null 3> /tmp/app.exit &`, "sh"}, args...), nil, os.Stdout, os.Stderr)
+}
+
+// appFailed is an error when the last app ended with one. An app that ended well can have
+// given its window to a program that already ran.
+func (m machine) appFailed() error {
+	script := "cat /tmp/app.exit"
+	if m.windows() {
+		script = `for /f %i in (C:\niwa\app-id) do @type C:\niwa\app-exit-%i`
+	}
+	var out bytes.Buffer
+	if err := m.ssh(script, nil, &out, io.Discard); err != nil {
+		return nil // no app says that it failed
+	}
+	if code := strings.TrimSpace(out.String()); code != "" && code != "0" {
+		return fmt.Errorf("the program ended on %s with exit code %s", m, code)
+	}
+	return nil
 }
 
 // open shows a page in a browser. A page without a scheme is a file, and its path
