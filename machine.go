@@ -1255,10 +1255,17 @@ func (m machine) sshArgs(more ...string) []string {
 // ssh runs a script outside the desktop session. On Windows it runs as
 // administrator.
 func (m machine) ssh(script string, in io.Reader, out, errs io.Writer, opts ...string) error {
+	return m.sshUntil(context.Background(), script, in, out, errs, opts...)
+}
+
+func (m machine) sshUntil(stop context.Context, script string, in io.Reader, out, errs io.Writer, opts ...string) error {
 	if err := m.on(); err != nil {
 		return err
 	}
-	c := exec.Command("ssh", append(m.sshArgs(opts...), script)...)
+	c := exec.CommandContext(stop, "ssh", append(m.sshArgs(opts...), script)...)
+	if stop.Done() != nil {
+		c.WaitDelay = time.Second // the shared connection can hold the output open
+	}
 	c.Env = append(os.Environ(), "LC_ALL=C.UTF-8")
 	c.Stdin, c.Stdout, c.Stderr = in, out, errs
 	return c.Run()
@@ -1340,7 +1347,9 @@ func (m machine) appFailed() error {
 		script = `for /f %i in (C:\niwa\app-id) do @type C:\niwa\app-exit-%i`
 	}
 	var out bytes.Buffer
-	if err := m.ssh(script, nil, &out, io.Discard); err != nil {
+	stop, cancel := context.WithTimeout(context.Background(), 5*time.Second) // the program can freeze the machine
+	defer cancel()
+	if err := m.sshUntil(stop, script, nil, &out, io.Discard); err != nil {
 		return nil // no app says that it failed
 	}
 	if code := strings.TrimSpace(out.String()); code != "" && code != "0" {
@@ -1403,13 +1412,15 @@ MOZ_ENABLE_WAYLAND=1 GNOME_ACCESSIBILITY=1 setsid firefox "$0" > /dev/null 2>&1 
 
 // appLog is the output of the last app, or nothing.
 func (m machine) appLog() []byte {
-	_, _, log, _ := m.logSince("", 0)
+	stop, cancel := context.WithTimeout(context.Background(), 10*time.Second) // the app can freeze the machine
+	defer cancel()
+	_, _, log, _ := m.logSince(stop, "", 0)
 	return log
 }
 
 // logSince returns what the last app wrote after its first n bytes. When that is not the
 // app with this id, or a reset made its log shorter, from is 0 and it returns the whole log.
-func (m machine) logSince(id string, n int, opts ...string) (now string, from int, more []byte, err error) {
+func (m machine) logSince(stop context.Context, id string, n int, opts ...string) (now string, from int, more []byte, err error) {
 	script := fmt.Sprintf(`f=/tmp/app.log; now=$(stat -c '%%i %%W' $f) || exit 0
 n=%d; [ "$now" = %s ] && [ $(stat -c %%s $f) -ge $n ] || n=0
 echo "$now"; echo $n; tail -c +$((n + 1)) $f`, n, quote(id))
@@ -1417,7 +1428,7 @@ echo "$now"; echo $n; tail -c +$((n + 1)) $f`, n, quote(id))
 		script = `(type C:\niwa\app-id || echo() & echo 0& for /f "delims=" %f in (C:\niwa\app-log) do @type "%f"`
 	}
 	var out bytes.Buffer
-	if err := m.ssh(script, nil, &out, io.Discard, opts...); err != nil && !m.windows() {
+	if err := m.sshUntil(stop, script, nil, &out, io.Discard, opts...); err != nil && !m.windows() {
 		return "", 0, nil, err
 	}
 	first, rest, _ := bytes.Cut(out.Bytes(), []byte("\n"))
@@ -1444,7 +1455,7 @@ func (m machine) follow() error {
 	}
 	id, n := "", 0
 	for ; ; time.Sleep(300 * time.Millisecond) {
-		now, from, more, err := m.logSince(id, n, own...)
+		now, from, more, err := m.logSince(context.Background(), id, n, own...)
 		if err != nil || now == "" { // it resets, or no app started yet
 			continue
 		}
