@@ -149,6 +149,10 @@ type pointer struct {
 	w, h    int // of the screenshot
 	at, all box // the monitor, and what the tablet covers
 
+	// Something else moved the pointer. Linux drops a place that is the last one of the
+	// tablet, so the pointer has to go through another one.
+	moved bool
+
 	// On the second monitor of Windows, which the tablet cannot reach, place puts the
 	// pointer on a pixel, and returns the scale there. A mouse does the rest.
 	place func(x, y int) (scale float64, err error)
@@ -161,7 +165,7 @@ func (m machine) pointer(monitor int) (*pointer, error) {
 	if err != nil {
 		return nil, err
 	}
-	at, all := box{W: 1, H: 1}, box{W: 1, H: 1}
+	at, all, moved := box{W: 1, H: 1}, box{W: 1, H: 1}, false
 	if m.windows() {
 		if m.off(monitor, p) {
 			return nil, m.offError(monitor)
@@ -171,7 +175,7 @@ func (m machine) pointer(monitor int) (*pointer, error) {
 		// On a desktop with this script, the tablet covers only the monitor that has
 		// the pointer. The script moves the pointer to the right one.
 		if len(layout) > 1 && m.ssh(inSession([]string{"/etc/niwa/point", strconv.Itoa(monitor)}), nil, io.Discard, io.Discard) == nil {
-			all = at
+			all, moved = at, true
 		}
 	} else if monitor > 1 {
 		return nil, m.offError(monitor)
@@ -180,7 +184,7 @@ func (m machine) pointer(monitor int) (*pointer, error) {
 	if err != nil {
 		return nil, err
 	}
-	to := &pointer{qmp: q, w: p.w, h: p.h, at: at, all: all}
+	to := &pointer{qmp: q, w: p.w, h: p.h, at: at, all: all, moved: moved}
 	if m.windows() {
 		if monitor == 2 {
 			to.place = m.placePointer
@@ -223,6 +227,13 @@ func (p *pointer) send(events ...any) error {
 func (p *pointer) move(x, y int) error {
 	if p.place != nil {
 		return p.moveMouse(x, y)
+	}
+	if p.moved {
+		p.moved = false
+		next := func(pixel int) int { return max(pixel-1, 1-pixel) }
+		if err := p.move(next(x), next(y)); err != nil {
+			return err
+		}
 	}
 	axis := func(name string, pixel, size int, at, length, from, total float64) any {
 		value := int((at + float64(pixel)/float64(size)*length - from) / total * 32767)
