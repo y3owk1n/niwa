@@ -233,18 +233,17 @@ func (m machine) watchMirror(done <-chan struct{}, leave func()) {
 			return
 		case <-time.After(every):
 		}
-		now := downloading()
+		image, now := m.download()
+		if image != "" && !strings.HasPrefix(image, fedoraMirrors) {
+			return
+		}
 		speed := float64(now-last) / every.Seconds()
 		known := last > 0 && now >= last
 		if last = now; !known || speed >= slowMirror {
 			continue
 		}
-		config, _ := os.ReadFile(filepath.Join(m.dir(), "lima.yaml"))
-		image := regexp.MustCompile(regexp.QuoteMeta(fedoraMirrors) + `[^"\s]*\.` + arch + `\.qcow2`).Find(config)
-		if image == nil {
-			return // not from Fedora
-		}
-		if other := speedOf(fedoraMain + strings.TrimPrefix(string(image), fedoraMirrors)); other > 3*speed && downloading() > 0 {
+		other := speedOf(fedoraMain + strings.TrimPrefix(image, fedoraMirrors))
+		if again, _ := m.download(); again == image && other > 3*speed {
 			say(string(m), "the mirror sends %.1f MB/s, so niwa takes Fedora's main server with %.1f MB/s", speed/1e6, other/1e6)
 			leave()
 			return
@@ -652,7 +651,7 @@ func (m machine) progress(step string) (stop func()) {
 					note = fmt.Sprintf("%.1f MB/s", float64(now-last)/1e6/every.Seconds())
 				}
 				last = now
-			} else if n := downloading(); n > 0 {
+			} else if _, n := m.download(); n > 0 {
 				note = fmt.Sprintf("downloaded %.0f MB so far", float64(n)/1e6)
 			}
 			if w.says(note); toErr.live {
@@ -673,19 +672,25 @@ func limaDownloads() (string, error) {
 	return filepath.Join(dir, "lima", "download"), err
 }
 
-// downloading is the size of what Lima downloads right now.
-func downloading() (total int64) {
+// download is what Lima downloads for the machine right now, and how many bytes it has.
+func (m machine) download() (address string, got int64) {
 	dir, err := limaDownloads()
 	if err != nil {
-		return 0
+		return "", 0
 	}
+	config, err := os.ReadFile(filepath.Join(m.dir(), "lima.yaml"))
+	if err != nil {
+		return "", 0
+	}
+	newest := time.Now().Add(-time.Minute) // an older one broke off
 	parts, _ := filepath.Glob(filepath.Join(dir, "*", "*", "data.*"))
 	for _, p := range parts {
-		if i, err := os.Stat(p); err == nil && time.Since(i.ModTime()) < time.Minute { // not one that broke off
-			total += i.Size()
+		from, _ := os.ReadFile(filepath.Join(filepath.Dir(p), "url"))
+		if i, err := os.Stat(p); err == nil && i.ModTime().After(newest) && len(from) > 0 && bytes.Contains(config, from) {
+			address, got, newest = string(from), i.Size(), i.ModTime()
 		}
 	}
-	return total
+	return address, got
 }
 
 // received is how many bytes reached the network card of a Linux machine.
