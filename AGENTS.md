@@ -35,6 +35,9 @@ same commit. The tools of `niwa mcp` are in the `mcp` files.
 work on this repo, and `oku.pkg.toml` and `niwa-main.toml` list them for users.
 Change all of them together.
 
+`oku.lock` pins the files in `.oku`, comments too. After you edit one, run
+`oku update qemu`, with the name of its package, or CI stops at the start.
+
 `machines/` is compiled into the binary, so build after you edit it.
 
 `~/.niwa` holds the user's machines, which take minutes to build. Test `create`
