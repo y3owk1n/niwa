@@ -84,6 +84,8 @@ var (
 	limaDownload = regexp.MustCompile("(?s)^failed to download `([^`]+)`: (?:Get \"[^\"]*\": )?(.*)")
 )
 
+const noDownload = "could not download"
+
 // limaSaid is why limactl failed. Its log also has a lot that is no reason.
 func limaSaid(err error, log []byte) error {
 	if errors.Is(err, exec.ErrNotFound) {
@@ -96,7 +98,7 @@ func limaSaid(err error, log []byte) error {
 			text = string(l[1])
 		}
 		if d := limaDownload.FindStringSubmatch(text); d != nil {
-			text = fmt.Sprintf("could not download %s: %s\ncheck your connection, then try again", d[1], d[2])
+			text = fmt.Sprintf(noDownload+" %s: %s\ncheck your connection, then try again", d[1], d[2])
 		}
 		why = append(why, text)
 	}
@@ -137,18 +139,26 @@ func (l lima) running() bool {
 }
 
 // boot starts what Lima calls instance, which is the name or a config to create it from.
-// Lima chooses a free port for SSH, and another program can take it before QEMU does.
-// A second start gets a new port.
 func (l lima) boot(options, limit string, instance ...string) error {
 	return l.bootUntil(context.Background(), options, limit, instance...)
 }
 
+// bootUntil starts it again after an error that can be gone the next time. Lima chooses a
+// free port for SSH, and another program can take it before QEMU does. A new start gets a
+// new port. The download of an image can lose its connection.
 func (l lima) bootUntil(stop context.Context, options, limit string, instance ...string) error {
-	err := l.runUntil(stop, options, append([]string{"start", "--timeout", limit}, instance...)...)
-	if err != nil && strings.Contains(err.Error(), "Could not set up host forwarding rule") {
-		err = l.runQEMU(options, "start", "--timeout", limit, string(l.m))
+	for try := 1; ; try++ {
+		err := l.runUntil(stop, options, append([]string{"start", "--timeout", limit}, instance...)...)
+		if err == nil || stop.Err() != nil || try == 3 {
+			return err
+		}
+		if strings.Contains(err.Error(), noDownload) {
+			say(string(l.m), "the download of its image failed, trying again")
+		} else if !strings.Contains(err.Error(), "Could not set up host forwarding rule") {
+			return err
+		}
+		instance = []string{string(l.m)} // Lima has it by now
 	}
-	return err
 }
 
 func (l lima) discard() error {

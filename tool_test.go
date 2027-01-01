@@ -337,8 +337,55 @@ func TestCheckFreesMemory(t *testing.T) {
 	}
 }
 
-// output is what a command prints.
+// A download that breaks off is tried again, and its error shows once and not for each check.
+func TestCheckRepeatsDownload(t *testing.T) {
+	if hostReady() != nil {
+		t.Skip("this computer cannot run machines")
+	}
+	t.Setenv("NIWA_HOME", t.TempDir())
+	version := qemuVersion
+	defer func() { qemuVersion = version }()
+	qemuVersion = func() (string, error) { return "QEMU emulator version 11.2.0", nil }
+	bin, dir := t.TempDir(), t.TempDir()
+	log := filepath.Join(dir, "log")
+	limactl := "#!/bin/sh\ncase $* in *' start '*) ;; *) exit;; esac\necho start >> " + quote(log) + `
+echo 'time="x" level=fatal msg="failed to download ` + "`http://x/image`" + `: unexpected EOF"'; exit 1`
+	files := map[string]string{
+		filepath.Join(bin, "limactl"):   limactl,
+		filepath.Join(dir, "checks/a"):  "#!/bin/sh\n",
+		filepath.Join(dir, "checks/b"):  "#!/bin/sh\n",
+		filepath.Join(dir, "niwa.toml"): "name = \"x\"\nchecks = \"checks\"\nmachines = [\"fedora\"]",
+	}
+	if err := os.Mkdir(filepath.Join(dir, "checks"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for file, text := range files {
+		if err := os.WriteFile(file, []byte(text), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", bin+":/usr/bin:/bin")
+	t.Chdir(dir)
+	out, err := attempt(t, "check")
+	if err == nil || strings.Count(out, "FAIL") != 2 || strings.Count(out, "could not download") != 1 {
+		t.Errorf("want two failed checks and one reason, got %v:\n%s", err, out)
+	}
+	if b, _ := os.ReadFile(log); strings.Count(string(b), "start") != 3 {
+		t.Errorf("want 3 tries, got:\n%s", b)
+	}
+}
+
+// output is what a command prints. The command has to succeed.
 func output(t *testing.T, args ...string) string {
+	t.Helper()
+	out, err := attempt(t, args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func attempt(t *testing.T, args ...string) (string, error) {
 	t.Helper()
 	r, w, err := os.Pipe()
 	if err != nil {
@@ -346,13 +393,14 @@ func output(t *testing.T, args ...string) string {
 	}
 	was := os.Stdout
 	os.Stdout = w
-	err = errors.Join(run(args), w.Close())
+	failed := run(args)
 	os.Stdout = was
-	b, readErr := io.ReadAll(r)
-	if err := errors.Join(err, readErr); err != nil {
+	_ = w.Close()
+	b, err := io.ReadAll(r)
+	if err != nil {
 		t.Fatal(err)
 	}
-	return string(b)
+	return string(b), failed
 }
 
 // Windows cannot do two things that Linux can, and niwa says so before it
