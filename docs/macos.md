@@ -92,6 +92,10 @@ niwa run macos osascript -e 'tell application "System Events" to tell process "F
 - **The checks run one after another.** `--jobs` makes no copies of a macOS machine.
 - **Two macOS machines can run at the same time.** Apple's license and framework allow no
   more, and other apps that run macOS machines count too.
+- **Your Mac must not be locked when a machine starts or resets.** macOS then keeps the
+  saved states encrypted. `niwa check` keeps the display on while it tests macOS, so your
+  Mac does not lock itself. Everything else, such as screenshots and clicks, works on a
+  locked Mac too.
 - **macOS does nothing by itself.** Updates, sleep, the lock screen, and widgets on the
   desktop are off. Siri, Apple Intelligence, and the download of fonts and dictionaries
   are off too, because they would start again after every reset.

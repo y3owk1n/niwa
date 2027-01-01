@@ -221,6 +221,9 @@ func (c *checking) all() error {
 	stop, done := untilStopped()
 	defer done()
 	c.stop = stop
+	if slices.ContainsFunc(c.machines, func(name string) bool { return machine(name).isMac() }) {
+		defer keepAwake()()
+	}
 	runs := 0
 	for _, checks := range c.due {
 		runs += len(checks) * c.times
