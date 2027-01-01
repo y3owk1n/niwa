@@ -1,12 +1,16 @@
 #!/bin/bash
 # Builds Neru for Linux and Windows from a clone. The machine keeps Go's cache
-# while it runs, so a second build is faster.
+# while it runs, so a second build is faster. On a Mac, also builds it for macOS there.
 set -euo pipefail
-mkdir -p build
-if [ -n "${NERU_BIN:-}${NERU_EXE:-}" ]; then
-  cp "${NERU_BIN:-/dev/null}" build/neru; cp "${NERU_EXE:-/dev/null}" build/neru.exe; exit
+mkdir -p build/macos
+if [ -n "${NERU_BIN:-}${NERU_EXE:-}${NERU_MAC:-}" ]; then
+  cp "${NERU_BIN:-/dev/null}" build/neru; cp "${NERU_EXE:-/dev/null}" build/neru.exe; cp "${NERU_MAC:-/dev/null}" build/macos/neru; exit
 fi
 src=${NERU_SRC:?set NERU_SRC to a clone of https://github.com/y3owk1n/neru}
+if [ "$(uname)" = Darwin ]; then
+  to=$PWD/build/macos/neru
+  (cd "$src" && CGO_ENABLED=1 go build -buildvcs=false -o "$to" ./cmd/neru)
+fi
 niwa start neru-build
 git -C "$src" ls-files -z --cached --others --exclude-standard | (cd "$src" && while IFS= read -r -d '' f; do [ ! -f "$f" ] || printf '%s\0' "$f"; done) |
   COPYFILE_DISABLE=1 tar --no-xattrs -C "$src" --null -T - -cf - |

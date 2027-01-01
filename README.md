@@ -136,8 +136,8 @@ Every desktop but macOS can use two monitors. `niwa machines` lists the machines
 - [`examples/oku`](examples/oku) tests a package manager. Set `OKU_SRC` to a clone
   of [oku](https://github.com/y3owk1n/oku).
 - [`examples/neru`](examples/neru) tests a desktop app with keys and clicks. It
-  builds Linux and Windows programs in a machine of its own. Set `NERU_SRC` to a
-  clone of [Neru](https://github.com/y3owk1n/neru).
+  builds the Linux and Windows programs in a machine of its own, and the macOS program
+  on your Mac. Set `NERU_SRC` to a clone of [Neru](https://github.com/y3owk1n/neru).
 
 ## Documentation
 
