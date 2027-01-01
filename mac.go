@@ -220,10 +220,24 @@ func (e mac) load(tag string) error {
 	} else {
 		err = e.boot("load", tag)
 	}
-	if err != nil && strings.Contains(err.Error(), notRestored) {
-		return fmt.Errorf("%w\nmacOS keeps it encrypted, and may not read it while this Mac is locked. Unlock it and try again, or build the machine again with: %s", err, e.m.rebuild())
+	if err == nil || !strings.Contains(err.Error(), notRestored) {
+		return err
 	}
-	return err
+	_ = e.untilOff(10 * time.Second) // its process ends a moment later, and would pass for a machine that runs
+	if strings.Contains(err.Error(), "permission denied") {
+		return errors.New("this Mac is locked, and macOS then keeps the saved states of macOS machines encrypted, unlock it and try again")
+	}
+	return fmt.Errorf("%w\nbuild the machine again with: %s", err, e.m.rebuild())
+}
+
+// keepAwake keeps the display on, because this Mac locks itself after it turns off. A saved
+// state does not load then.
+func keepAwake() (stop func()) {
+	c := exec.Command("caffeinate", "-di", "-w", strconv.Itoa(os.Getpid()))
+	if c.Start() != nil {
+		return func() {}
+	}
+	return func() { _, _ = c.Process.Kill(), c.Wait() }
 }
 
 const notRestored = "load the saved state"
