@@ -207,10 +207,26 @@ func (e mac) ask(command string, args map[string]any) error {
 
 func (e mac) save(tag string) error {
 	if e.running() {
-		return errors.Join(e.ask("niwa-save", map[string]any{"tag": tag}), e.discard())
+		err := e.ask("niwa-save", map[string]any{"tag": tag})
+		if err == nil && tag == "base" && e.m.kind() == string(e.m) {
+			err = e.keepWork()
+		}
+		return errors.Join(err, e.discard())
 	}
 	dir := e.m.savedState(tag)
 	return errors.Join(os.RemoveAll(dir), os.MkdirAll(dir, 0o755), copyState(e.m.dir(), dir))
+}
+
+// keepWork lets copies start from what macOS did in its first minutes, such as the index of
+// Spotlight. A copy then needs a minute less until it is quiet.
+func (e mac) keepWork() error {
+	if err := e.m.tell("cont"); err != nil {
+		return err
+	}
+	if err := e.shutDown(); err != nil {
+		return err
+	}
+	return e.save("built")
 }
 
 func (e mac) load(tag string) error {

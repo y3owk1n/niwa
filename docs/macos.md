@@ -89,7 +89,8 @@ niwa run macos osascript -e 'tell application "System Events" to tell process "F
 - **`niwa app` also starts an app.** `niwa app macos Hello.app` starts the program inside
   it, so `niwa log` has its output. niwa looks for the app in the folder of your tool and
   among the apps of macOS. A path works too. `niwa quit` takes the name of the program.
-- **The checks run one after another.** `--jobs` makes no copies of a macOS machine.
+- **The checks run one after another.** `--jobs` makes no copies of a macOS machine,
+  because the first start of a copy takes about two minutes.
 - **Two macOS machines can run at the same time.** Apple's license and framework allow no
   more, and other apps that run macOS machines count too.
 - **Your Mac must not be locked when a machine starts or resets.** macOS then keeps the
