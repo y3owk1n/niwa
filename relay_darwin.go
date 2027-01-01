@@ -1,11 +1,26 @@
 package main
 
 import (
+	"io"
 	"net"
 	"os"
 
 	"golang.org/x/sys/unix"
 )
+
+const relayPort = 22
+
+// join copies both ways until one side ends.
+func join(a, b io.ReadWriter) {
+	done := make(chan struct{}, 2)
+	one := func(to io.Writer, from io.Reader) {
+		_, _ = io.Copy(to, from)
+		done <- struct{}{}
+	}
+	go one(a, b)
+	go one(b, a)
+	<-done
+}
 
 // relayMac runs in a macOS machine. It hands the connections from the process that owns the
 // machine on to the SSH server.

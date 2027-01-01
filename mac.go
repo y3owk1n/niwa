@@ -519,17 +519,3 @@ func askNewestMac() (string, error) {
 	}
 	return strings.TrimSpace(string(out)), nil
 }
-
-const relayPort = 22
-
-// join copies both ways until one side ends.
-func join(a, b io.ReadWriter) {
-	done := make(chan struct{}, 2)
-	one := func(to io.Writer, from io.Reader) {
-		_, _ = io.Copy(to, from)
-		done <- struct{}{}
-	}
-	go one(a, b)
-	go one(b, a)
-	<-done
-}

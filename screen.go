@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"image/png"
 	"os"
 	"path/filepath"
 	"slices"
@@ -458,16 +457,4 @@ func (l lima) view(q *qmp) error {
 		return err
 	}
 	return openScreen(vnc.Host+":"+vnc.Service, password)
-}
-
-// write saves the picture as the screendump of QEMU does.
-func (p picture) write(path, format string) error {
-	if format == "ppm" {
-		return os.WriteFile(path, p.ppm(), 0o644)
-	}
-	var b bytes.Buffer
-	if err := png.Encode(&b, p.image()); err != nil {
-		return err
-	}
-	return os.WriteFile(path, b.Bytes(), 0o644)
 }
