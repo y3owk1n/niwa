@@ -86,7 +86,7 @@ func (t *tool) prepare(stop context.Context, m machine) (tag string, err error) 
 	}
 	for _, old := range tags { // each takes about 1 GB
 		if strings.HasPrefix(old, t.Name+"-") {
-			if err := m.lima("snapshot", "delete", string(m), "--tag", old); err != nil {
+			if err := m.engine().drop(old); err != nil {
 				return "", err
 			}
 		}

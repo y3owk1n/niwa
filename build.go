@@ -36,7 +36,9 @@ func (m machine) create(again bool) error {
 	err = m.build(stop, done)
 	if off(); stop.Err() != nil {
 		_ = m.discard()
-		_ = m.lima("stop", "--force", string(m)) // Lima itself can still be starting it
+		if l, ok := m.engine().(lima); ok {
+			_ = l.run("stop", "--force", string(m)) // Lima itself can still be starting it
+		}
 		err = errStopped
 	}
 	if back, backErr := m.bringBack(); backErr != nil {
@@ -91,7 +93,7 @@ func (m machine) build(until context.Context, replace bool) error {
 	if err != nil {
 		return err
 	}
-	if err := errors.Join(hostReady(), qemuSaves()); err != nil {
+	if err := m.engine().ready(); err != nil {
 		return err
 	}
 	if replace {
@@ -113,13 +115,13 @@ func (m machine) build(until context.Context, replace bool) error {
 	if err := b.setUp(); err != nil {
 		return err
 	}
-	if err := m.lima("stop", string(m)); err != nil {
+	if err := m.engine().shutDown(); err != nil {
 		return err
 	}
 	if err := m.guest().installed(); err != nil {
 		return err
 	}
-	if err := m.lima("snapshot", "create", string(m), "--tag", "built"); err != nil {
+	if err := m.engine().save("built"); err != nil {
 		return err
 	}
 	last := b.number() + " "
@@ -151,20 +153,11 @@ func (b *building) number() string {
 }
 
 func (b *building) boot(until context.Context, how plan) error {
-	f, err := os.CreateTemp("", "niwa-*.yaml")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	_, err = f.WriteString(how.config)
-	if err := errors.Join(err, f.Close()); err != nil {
-		return err
-	}
 	if how.watch != nil {
 		go how.watch()
 	}
 	defer b.m.progress(b.number(), how.step, how.download)()
-	return b.m.firstBoot(until, how.options, how.limit, f.Name())
+	return b.m.engine().create(until, how)
 }
 
 func (b *building) setUp() error {
@@ -271,11 +264,11 @@ func qemuSaves() error {
 
 // sign writes down what the machine was built from, and what saved it.
 func (m machine) sign(sum string) error {
-	qemu, err := qemuVersion()
+	version, err := m.engine().version()
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(m.signature(), []byte(sum+"\n"+qemu+"\n"+processor()+"\n"+m.guest().finished()+"\n"), 0o644)
+	return os.WriteFile(m.signature(), []byte(sum+"\n"+version+"\n"+processor()+"\n"+m.guest().finished()+"\n"), 0o644)
 }
 
 // outdated says why the machine should be built again, or nothing.

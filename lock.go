@@ -68,7 +68,7 @@ func (m machine) used() {
 // lastUse is when a niwa command last used the machine, or when it started. While
 // somebody watches its screen, that is now.
 func (m machine) lastUse() (last time.Time) {
-	for _, f := range []string{m.lockFile(), filepath.Join(m.dir(), "qemu.pid")} {
+	for _, f := range []string{m.lockFile(), filepath.Join(m.dir(), m.engine().pidFile())} {
 		if i, err := os.Stat(f); err == nil && i.ModTime().After(last) {
 			last = i.ModTime()
 		}

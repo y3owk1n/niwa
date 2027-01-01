@@ -40,7 +40,7 @@ func (m machine) progress(number, step, download string) (stop func()) {
 			}
 			address, got := "", int64(0)
 			if download != "" {
-				address, got = m.download()
+				address, got = m.engine().download()
 			}
 			if address != image { // it starts, ends, or changes to another server
 				what := step
@@ -141,12 +141,12 @@ func limaDownloads() (string, error) {
 }
 
 // download is what Lima downloads for the machine right now, and how many bytes it has.
-func (m machine) download() (address string, got int64) {
+func (l lima) download() (address string, got int64) {
 	dir, err := limaDownloads()
 	if err != nil {
 		return "", 0
 	}
-	config, err := os.ReadFile(filepath.Join(m.dir(), "lima.yaml"))
+	config, err := os.ReadFile(filepath.Join(l.m.dir(), "lima.yaml"))
 	if err != nil {
 		return "", 0
 	}
@@ -163,17 +163,17 @@ func (m machine) download() (address string, got int64) {
 
 // firstBoot also downloads the image. It changes to Fedora's main server when a mirror is
 // so slow that the download would take hours.
-func (m machine) firstBoot(stop context.Context, options, limit, config string) error {
+func (l lima) firstBoot(stop context.Context, options, limit, config string) error {
 	slow, leave := context.WithCancel(stop)
 	defer leave()
 	done := make(chan struct{})
-	go m.watchMirror(done, leave)
-	err := m.bootUntil(slow, options, limit, "--name", string(m), config)
+	go l.watchMirror(done, leave)
+	err := l.bootUntil(slow, options, limit, "--name", string(l.m), config)
 	close(done)
 	if slow.Err() == nil || stop.Err() != nil {
 		return err
 	}
-	file := filepath.Join(m.dir(), "lima.yaml")
+	file := filepath.Join(l.m.dir(), "lima.yaml")
 	b, err := os.ReadFile(file)
 	if err != nil {
 		return err
@@ -181,7 +181,7 @@ func (m machine) firstBoot(stop context.Context, options, limit, config string) 
 	if err := os.WriteFile(file, bytes.ReplaceAll(b, []byte(fedoraMirrors), []byte(fedoraMain)), 0o644); err != nil {
 		return err
 	}
-	return m.boot(options, limit, string(m))
+	return l.boot(options, limit, string(l.m))
 }
 
 const (
@@ -192,7 +192,7 @@ const (
 
 // watchMirror calls leave when Fedora's main server is much faster than the mirror that
 // Lima downloads from. A slow connection makes both slow, and it then stays.
-func (m machine) watchMirror(done <-chan struct{}, leave func()) {
+func (l lima) watchMirror(done <-chan struct{}, leave func()) {
 	every := 15 * time.Second
 	for last := int64(0); ; {
 		select {
@@ -200,7 +200,7 @@ func (m machine) watchMirror(done <-chan struct{}, leave func()) {
 			return
 		case <-time.After(every):
 		}
-		image, now := m.download()
+		image, now := l.download()
 		if image != "" && !strings.HasPrefix(image, fedoraMirrors) {
 			return
 		}
@@ -210,8 +210,8 @@ func (m machine) watchMirror(done <-chan struct{}, leave func()) {
 			continue
 		}
 		other := speedOf(fedoraMain + strings.TrimPrefix(image, fedoraMirrors))
-		if again, _ := m.download(); again == image && other > 3*speed {
-			say(string(m), "slow mirror (%.1f MB/s), changing to Fedora's main server", speed/1e6)
+		if again, _ := l.download(); again == image && other > 3*speed {
+			say(string(l.m), "slow mirror (%.1f MB/s), changing to Fedora's main server", speed/1e6)
 			leave()
 			return
 		}
