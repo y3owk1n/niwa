@@ -217,6 +217,9 @@ func (m machine) copyFor(t *tool, c machine, busy bool) error {
 // drop. The machine is locked, so an old copy is from a niwa that was killed.
 func (t *tool) jobCopy(m machine, number int) (c machine, drop func(), err error) {
 	c = machine(fmt.Sprintf("%s-job%d", m, number))
+	if m.isMac() {
+		return c, nil, errors.New("a copy of a macOS machine has to boot, which takes longer than the checks")
+	}
 	if dir, _ := c.owner(); c.exists() && dir == "" {
 		return c, nil, fmt.Errorf("%s exists", c)
 	}

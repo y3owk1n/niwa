@@ -4,6 +4,14 @@ set -euo pipefail
 m=$1; kind=${NIWA_RECIPE:-$m}; . "$(dirname "$0")/../lib.sh"
 size=1280x800
 [ "$kind" != windows ] || size=1680x1050 # Windows does not list the other one
+if [ "$kind" = macos ]; then
+  for want in "1920 1080 1" "1440 900 2"; do
+    read -r w h scale <<<"$want"
+    niwa screen "$m" $((w * scale))x$((h * scale)) "$scale"; sleep 1
+    [ "$(niwa monitors "$m")" = "0 0 $want" ] || { echo "want $want, got $(niwa monitors "$m")"; exit 1; }
+  done
+  exit
+fi
 beside() { # WHEN
   local all; all=$(niwa monitors "$m" | tr '\n' ' ')
   read -r x y w _ _ x2 y2 _ <<<"$all"

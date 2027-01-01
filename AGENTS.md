@@ -4,9 +4,10 @@ For any AI agent that works on this repo. `CLAUDE.md` is a symlink to this file,
 so edit this one. Personal notes go in `AGENTS.local.md` or `CLAUDE.local.md`,
 which git ignores.
 
-niwa is a Go CLI that tests tools on disposable Linux and Windows machines. It uses Lima to
-create, start, and stop a machine. It runs commands over SSH, and sends keys and
-clicks to QMP, the control socket of QEMU.
+niwa is a Go CLI that tests tools on disposable Linux, Windows, and macOS machines. It uses
+Lima to create, start, and stop a machine. It runs commands over SSH, and sends keys and
+clicks to QMP, the control socket of QEMU. Lima and QEMU cannot run macOS well enough, so
+there a process of niwa itself uses Apple's Virtualization framework and answers as QMP.
 
 niwa itself knows nothing about the tools that it tests. What only one tool needs
 belongs in the repo of that tool, or in its folder in `examples`.
@@ -21,12 +22,12 @@ belongs in the repo of that tool, or in its folder in `examples`.
 | How an AI uses niwa | `docs/ai.md` |
 | What differs on Windows | `docs/windows.md` |
 | How niwa runs on Linux and in WSL2 | `docs/linux.md` |
-| Why macOS does not work yet | `docs/macos.md` |
+| What differs on macOS | `docs/macos.md` |
 
 Each command is a function in a `cmd_` file, with its help. `main.go` puts them in order.
-What differs between Linux and Windows is behind the interface in `guest.go`, so no other
-file asks which system a machine runs. What runs the machine is behind the one in
-`engine.go`, which `lima.go` implements. A change to a command
+What differs inside Linux, Windows, and macOS is behind the interface in `guest.go`. What
+runs the machine is behind the one in `engine.go`: `lima.go` for Linux and Windows, and
+`mac.go` for macOS, whose process is in `vz_darwin_arm64.go`. A change to a command
 updates `docs/reference.md` and `skills/niwa/SKILL.md`, when they name that command, in the
 same commit. The tools of `niwa mcp` are in the `mcp` files.
 
@@ -144,3 +145,15 @@ breaks a key of `niwa.toml`, a command, or an input of `action.yml`. Never delet
   after a reset, which every check pays.
 - **Wait for a program to exit before a save.** Neru saved while it exited
   could not start again after a reset.
+- **macOS 27 draws only in a window that is on the screen.** macOS 26 also drew in a hidden
+  one. So the process of a macOS machine shows 4 by 4 pixels of it, under all other windows.
+- **Do not use the private API of Apple for a screenshot or VNC.** The screenshot crashed
+  the machine in our test, and its VNC server listens on every network.
+- **A saved state of macOS loads only with the same devices.** After a change in
+  `configure`, change `macShape`, and each machine is saved again.
+- **Turn the first-day jobs of macOS off.** A new macOS downloads gigabytes and looks
+  through its files for hours. In a saved state, that starts again after every reset.
+- **Leave the file cache of macOS in its saved state.** `purge` made the state larger and
+  the first start of Safari twice as slow. On Windows, the opposite is true.
+- **Tell the recovery system of macOS its language.** A new machine asks for one otherwise,
+  in the language of the region. `unprotect` sets it in the firmware first.

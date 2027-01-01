@@ -1,27 +1,115 @@
-# Why macOS is not supported yet
+# Test on macOS
 
-niwa needs four things from a machine: a shell, a screenshot, a keyboard and
-pointer, and a fast reset. On Linux and Windows, QEMU provides the last three
-from outside the machine. Lima does not run macOS on QEMU.
+niwa runs macOS without a window, and drives it as it drives Linux. It needs a Mac with
+Apple silicon and macOS 27 or newer, 8 GB of memory for the machine, and about 60 GB of
+free disk for the build.
 
-Lima runs macOS through Apple's Virtualization framework. We tested macOS 26.6.2
-with a development build of Lima, because Lima 2.3.2 always opens a window for a
-macOS machine.
+## Build the machine
 
-| Need | Result |
-| --- | --- |
-| Install without a window | Works, in about 2.5 minutes |
-| Shell | Works, with System Integrity Protection on |
-| Automatic login | Works |
-| Screenshot | Screen Sharing connects, but the picture is black |
-| Keyboard and pointer | Screen Sharing connects, but input has no effect |
-| Fast reset | Lima cannot save a running macOS machine |
+1. Build it.
 
-macOS lets Screen Sharing accept a connection, and then denies it access to the
-screen. Apple's `kickstart` command reports that a person must turn Screen
-Sharing on in System Settings, or a device management server must do it. One
-manual step for each machine would be acceptable, but we have not tested whether
-that step is enough.
+	```sh
+	niwa create macos
+	```
 
-Without saved states, a reset has to copy the disk and start macOS again. In our
-test, macOS took about 20 seconds to reach the desktop.
+	niwa downloads the newest macOS for your Mac from Apple, which is about 25 GB. It
+	then installs it, makes the user `lab`, and turns off System Integrity Protection
+	inside the machine. Your own Mac stays as it is. Without the download, that takes
+	about 11 minutes.
+
+	If you already have the installer, an `.ipsw` file, niwa can use that one:
+
+	```sh
+	NIWA_MACOS_IPSW=~/Downloads/UniversalMac_27.3.1_26C91_Restore.ipsw niwa create macos
+	```
+
+2. Look at the result.
+
+	```sh
+	niwa shot macos
+	```
+
+`niwa clean` deletes the downloaded installer. The machine does not need it any more.
+
+## Test a tool on macOS and Linux
+
+Build the tool for both, and list both files. Give them different folders, because both
+programs have the same name.
+
+```toml
+build = """
+export CGO_ENABLED=0 GOARCH=arm64
+GOOS=linux go build -o build/linux/hello .
+GOOS=darwin go build -o build/macos/hello .
+"""
+files = ["build/linux", "build/macos"]
+machines = ["fedora", "macos"]
+```
+
+A check then picks the folder by `$NIWA_RECIPE`, such as `/opt/hello/macos/hello`.
+
+## Allow a program to control the computer
+
+macOS asks a person before a program can control other apps, see the keys, or record the
+screen. In the machine, `niwa-allow` gives these permissions without a question. It also
+lets the program send AppleScript commands to Finder and System Events.
+
+```sh
+niwa run macos niwa-allow /opt/hello/Hello.app
+niwa app macos /opt/hello/Hello.app/Contents/MacOS/Hello
+```
+
+It takes the path of an app, the path of a program, or the id of an app, such as
+`com.example.hello`. The permission stays when you build the program again, and is gone
+after a reset. Put it in `prepare` to have it in every check.
+
+Without `niwa-allow`, your tool sees what a new user sees. To test that, answer the
+question of macOS as a person does:
+
+```sh
+niwa click macos --text "Allow" --wait 10
+```
+
+Commands of `niwa run` have these permissions already. So a check can ask for the menus of
+an app, for example:
+
+```sh
+niwa run macos osascript -e 'tell application "System Events" to tell process "Finder" to get name of menu bar items of menu bar 1'
+```
+
+## What differs from Linux
+
+- **There is one monitor.** Apple's framework allows no second one, so
+  `niwa monitors macos 2` fails.
+- **The screen has 1280 by 800 pixels.** `niwa screen` changes that, and takes the scales
+  1 and 2.
+- **Shortcuts use the Command key.** It is `super` in niwa, so you paste with
+  `niwa key macos super+v`.
+- **`niwa open` uses Safari.**
+- **`niwa app` starts a program, and not an app folder.** Name the program inside it, such
+  as `Hello.app/Contents/MacOS/Hello`, or run `niwa run macos open -a Hello`.
+- **The checks run one after another.** `--jobs` makes no copies of a macOS machine.
+- **Two macOS machines can run at the same time.** Apple's license and framework allow no
+  more, and other apps that run macOS machines count too.
+- **macOS does nothing by itself.** Updates, sleep, the lock screen, and widgets on the
+  desktop are off. Siri, Apple Intelligence, and the download of fonts and dictionaries
+  are off too, because they would start again after every reset.
+- **Typed text stays as it is.** The corrections of macOS are off, so an app gets what
+  `niwa type` types. The wheel is not reversed, so `niwa scroll macos down` scrolls down.
+
+## How niwa runs it
+
+QEMU does not run a current macOS, and Lima cannot save a macOS machine while it runs. So
+niwa uses Apple's Virtualization framework itself. Only the process that starts such a
+machine can use its screen, its input, and its saved states. Each macOS machine therefore
+has a process of niwa, which takes the same commands that niwa sends to QEMU. Activity
+Monitor lists it with a name that starts with `niwa-`.
+
+- **The screen.** macOS 27 draws only when its window is on your screen. niwa shows one
+  that is 4 pixels wide, under all other windows. `niwa view macos` opens the whole
+  screen.
+- **The shell.** SSH goes through a socket between your Mac and the machine, and not over
+  the network.
+- **The saved states.** A reset takes 3 to 8 seconds. macOS encrypts the memory of a saved
+  state for your Mac, so it loads nowhere else. After an update of macOS, niwa saves the
+  machine again.

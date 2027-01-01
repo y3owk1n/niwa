@@ -376,6 +376,33 @@ func TestWindowsReportsMistakes(t *testing.T) {
 	}
 }
 
+// What a macOS machine cannot do has an error, and a wrong installer stops niwa before it
+// makes the machine.
+func TestMacReportsMistakes(t *testing.T) {
+	t.Setenv("NIWA_HOME", t.TempDir())
+	t.Chdir(t.TempDir())
+	t.Setenv("NIWA_MACOS_IPSW", "missing.ipsw")
+	if err := run([]string{"create", "macos"}); err == nil || !strings.Contains(err.Error(), "NIWA_MACOS_IPSW") {
+		t.Fatalf("got %v, want an error about the installer", err)
+	}
+	if err := machine("macos").guest().setMonitors("2"); err == nil || !strings.Contains(err.Error(), "one monitor") {
+		t.Fatalf("got %v, want an error about the monitor", err)
+	}
+	if machine("macos").exists() {
+		t.Fatal("the failed build left a machine")
+	}
+}
+
+// The address of a new macOS machine is in a file of the system, which leaves zeros out.
+func TestLease(t *testing.T) {
+	const leases = "{\n\tname=a\n\tip_address=192.168.64.7\n\thw_address=1,a:b:c:d:e:f\n}\n{\n\tip_address=192.168.64.3\n\thw_address=1,82:0:4c:59:ec:9\n}\n"
+	for card, want := range map[string]string{"82:00:4c:59:ec:09": "192.168.64.3", "0A:0B:0C:0D:0E:0F": "192.168.64.7", "82:00:4c:59:ec:99": ""} {
+		if got := leaseOf(leases, card); got != want {
+			t.Errorf("%s has %q, want %q", card, got, want)
+		}
+	}
+}
+
 // A tool can bring its own machines, but not replace one of niwa's, because all
 // tools share them.
 func TestToolMachines(t *testing.T) {

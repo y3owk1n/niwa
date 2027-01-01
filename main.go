@@ -80,6 +80,7 @@ func commands() *cobra.Command {
 			return nil
 		}),
 	)
+	root.AddCommand(macHostCommands()...)
 	usage := root.UsageTemplate()
 	for _, title := range []string{"Usage:", "Examples:", "{{.Title}}", "Additional Commands:", "Global Flags:", "\nFlags:"} {
 		text := strings.TrimSpace(title)

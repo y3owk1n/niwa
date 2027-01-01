@@ -69,9 +69,9 @@ connect one.
 - A Mac with Apple silicon, [Linux with KVM](docs/linux.md#linux), or
   [Windows 11 with WSL2](docs/linux.md#windows)
 - [Lima](https://lima-vm.io) 2.3 and QEMU 11.2, which oku installs with niwa
-- 1 GB of disk for Lima and QEMU, 1 to 10 GB for each Linux machine, and 25 GB
-  for Windows
-- 4 GB of memory for each Linux machine that runs, and 8 GB for Windows
+- 1 GB of disk for Lima and QEMU, 1 to 10 GB for each Linux machine, 25 GB for
+  Windows, and 60 GB for macOS
+- 4 GB of memory for each Linux machine that runs, and 8 GB for Windows or macOS
 
 ## Install
 
@@ -122,10 +122,10 @@ and prints its path.
 | labwc, mango, River, scroll, SwayFX, Umbriel, and Wayfire on Fedora (`labwc`, `mango`, `river`, `scroll`, `swayfx`, `umbriel`, `wayfire`) | Works |
 | niri on Fedora (`niri`) | Works |
 | Windows 11 (`windows`) | Works, after you [download the installer](docs/windows.md) |
-| macOS | [Not supported yet](docs/macos.md) |
+| macOS 27 (`macos`) | Works on a Mac with macOS 27, with one monitor, see [Test on macOS](docs/macos.md) |
 
 The machines have the same kind of processor as your computer, and draw without a GPU.
-Every desktop can use two monitors. `niwa machines` lists the machines.
+Every desktop but macOS can use two monitors. `niwa machines` lists the machines.
 
 ## Examples
 
@@ -149,8 +149,9 @@ Every desktop can use two monitors. `niwa machines` lists the machines.
   how to run niwa in CI.
 - [Test on Windows](docs/windows.md) shows how to build the Windows machine, and
   what differs from Linux.
+- [Test on macOS](docs/macos.md) shows how to build the macOS machine, and how to give
+  your tool the permissions that macOS asks for.
 - [Reference](docs/reference.md) lists every key, variable, and path.
-- [macOS](docs/macos.md) explains why niwa does not support it yet.
 
 ## Contributing
 

@@ -21,7 +21,9 @@ code that you do not trust:
 - **A machine can reach the internet.**
 - **The user on a machine is an administrator.** `sudo` needs no password.
 
-SSH and the screen of each machine listen only on `127.0.0.1` of your computer.
+SSH and the screen of each Linux and Windows machine listen only on `127.0.0.1` of your
+computer. A macOS machine has an address in a network of your Mac, where the other macOS
+machines are too. Its SSH server takes only the key of niwa there.
 
 ## Downloads
 
@@ -29,5 +31,6 @@ SSH and the screen of each machine listen only on `127.0.0.1` of your computer.
   sha256 in `.oku/qemu.toml`.
 - Lima checks the Fedora image and the Windows drivers against a sha256.
 - niwa does not check the Windows installer that you download.
+- niwa downloads the macOS installer from Apple over HTTPS, and does not check it itself.
 - niwa does not check the Debian image, because Debian replaces that image often
   under the same URL.

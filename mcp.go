@@ -146,7 +146,7 @@ func (s *server) tools() *mcp.Server {
 	harmless := false
 	acts := &mcp.ToolAnnotations{DestructiveHint: &harmless}
 	add(to, "list_machines", "List the machines that are built, with their state, and all that niwa can build.", looks, s.list)
-	add(to, "start_machine", "Start a machine. Builds a missing one first, which takes minutes. Ask the user before you build windows, because that takes about an hour and a manual download.", acts, s.start)
+	add(to, "start_machine", "Start a machine. Builds a missing one first, which takes minutes. Ask the user before you build windows or macos. windows takes about an hour and a manual download, and macos a download of 25 GB and a Mac with macOS 27.", acts, s.start)
 	add(to, "stop_machine", "Turn a machine off, which frees its memory and undoes what changed on it.", acts, s.stop)
 	add(to, "copy_files", "Copy files or folders from this computer to a folder on the PATH of a machine. Returns the folder.", acts, s.copy)
 	add(to, "run_command", "Run a command on a machine until it ends. Returns its output and exit code. For a program with a window, use open_app.", acts, s.run)
