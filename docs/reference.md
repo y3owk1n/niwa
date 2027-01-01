@@ -176,6 +176,6 @@ script.
 | `~/.niwa/replaced` | A machine that `niwa create --again` is about to replace |
 | `~/.niwa/locks` | One lock file for each machine |
 | `~/.niwa/cache/IMAGE` | The packages that builds downloaded, for the next build of the same image. niwa deletes each one after 30 days, and you can delete all of them. |
-| `~/.niwa/failed/NAME/MACHINE/CHECK` | A screenshot of each monitor, the output of the last `niwa app`, and the steps with their pictures, from the last time that this check failed |
+| `~/.niwa/failed/NAME/MACHINE/CHECK` | A screenshot of each monitor, the output of the last `niwa app`, the system's log on Linux, and the steps with their pictures, from the last time that this check failed |
 | `~/.niwa/shots` | The screenshots of `niwa shot` that you gave no name |
 | `~/Library/Caches/lima`, or `~/.cache/lima` on Linux | The images that Lima downloaded |

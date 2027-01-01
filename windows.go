@@ -450,6 +450,8 @@ func (w windows) logSince(stop context.Context, id string, n int, ssh ...string)
 	return now, from, more, err
 }
 
+func (w windows) systemLog(time.Time) string { return "" }
+
 func (w windows) quit(program string) error {
 	if filepath.Ext(program) == "" {
 		program += ".exe"

@@ -85,6 +85,19 @@ func (m machine) appLog() []byte {
 	return log
 }
 
+// systemLog is what the system wrote since a time, or nothing. It does not need the desktop.
+func (m machine) systemLog(since time.Time) []byte {
+	script := m.guest().systemLog(since)
+	if script == "" {
+		return nil
+	}
+	stop, cancel := context.WithTimeout(context.Background(), 10*time.Second) // the machine can be stuck
+	defer cancel()
+	var out bytes.Buffer
+	_ = m.sshUntil(stop, script, nil, &out, io.Discard)
+	return out.Bytes()
+}
+
 // cutLog reads what logSince of a guest got: the id of the app, from where it is, and the
 // rest is its log.
 func cutLog(out []byte) (now string, from int, more []byte) {
