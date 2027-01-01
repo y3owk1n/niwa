@@ -161,8 +161,18 @@ func (g macos) resize(monitor, w, h int, scale float64) error {
 	if scale != 1 && scale != 2 {
 		return errors.New("macOS has the scales 1 and 2")
 	}
-	if err := (mac{g.m}).ask("niwa-size", map[string]any{"w": w, "h": h, "density": int(macDensity * scale * scale)}); err != nil {
-		return err
+	size := map[string]any{"w": w, "h": h, "density": int(macDensity * scale * scale)}
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+		err := mac{g.m}.ask("niwa-size", size)
+		if err == nil {
+			break
+		}
+		if !strings.Contains(err.Error(), "at this time") { // it says so for a moment after each load
+			return err
+		}
+		if time.Now().After(end) {
+			return errors.New("macOS takes no new size when prepare left the screen at its first one, so let prepare set another size, see " + docs + "macos.md")
+		}
 	}
 	want := fmt.Sprintf("%d %d", int(float64(w)/scale), int(float64(h)/scale))
 	if err := g.m.waitFor(10*time.Second, "/usr/local/libexec/niwa-layout | grep -q ' "+want+"$'"); err != nil {
