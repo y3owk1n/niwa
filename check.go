@@ -319,8 +319,13 @@ func (c *checking) on(name string) {
 			})
 		}
 		keep = c.one(m, tag, broken, name, check, start)
+		if broken != nil { // its text can be long
+			broken = errNotRun
+		}
 	}
 }
+
+var errNotRun = errors.New("it did not run, for the same reason")
 
 // one runs a check, and tells whether it failed. On a broken machine it fails at once.
 func (c *checking) one(m machine, tag string, broken error, name, check string, start time.Time) bool {

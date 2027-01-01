@@ -57,7 +57,8 @@ far. Anywhere else, such as a pipe or a CI log, it prints plain lines.
 
 A build numbers its steps, such as `2/4 setting up linux`. While it downloads an image, it
 says how much is done, how fast it goes, and how long it still takes. In a log, a step that
-takes long says so after 30 seconds, and then every minute.
+takes long says so after 30 seconds, and then every minute. When the download of an image or
+of `apt-get` breaks off, niwa tries it two more times.
 
 Ctrl+C ends a build and turns its machine off. With `--again`, the old machine comes back.
 

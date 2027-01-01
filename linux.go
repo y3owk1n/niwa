@@ -51,10 +51,24 @@ func (l linux) plan(r *recipe) (plan, error) {
 	}, nil
 }
 
+// aptAgain repeats apt-get when a download failed, in the scripts of a machine. Despite its own
+// retries, apt gives up at once when a connection ends just after a whole file. It keeps the
+// files that it has. A failed update only warns.
+const aptAgain = `apt-get() {
+  local try code log; log=$(mktemp)
+  for try in 1 2 3; do
+    [ $try = 1 ] || sleep 2
+    code=0; command apt-get "$@" 2> "$log" || code=$?
+    grep -q 'Failed to fetch' "$log" || break
+  done
+  cat "$log" >&2; rm "$log"; return $code
+}
+`
+
 func (l linux) setUp(script string, log io.Writer) error {
 	root := "sudo env DEBIAN_FRONTEND=noninteractive" + ownOptions()
 	// What root writes to the home of lab would stay its own.
-	return l.m.ssh(root+" bash -eu && sudo chown -R lab:lab /home/lab", strings.NewReader(script), log, log)
+	return l.m.ssh(root+" bash -eu && sudo chown -R lab:lab /home/lab", strings.NewReader(aptAgain+script), log, log)
 }
 
 // ownOptions are the variables of the user that a script of a machine can read.
