@@ -52,7 +52,7 @@ var arch = map[string]string{"arm64": "aarch64", "amd64": "x86_64"}[runtime.GOAR
 var qemuProgram = "qemu-system-" + arch
 
 func (m machine) exists() bool {
-	_, err := os.Stat(filepath.Join(m.dir(), "lima.yaml"))
+	_, err := os.Stat(filepath.Join(m.dir(), m.engine().diskFile()))
 	return err == nil
 }
 
@@ -75,7 +75,7 @@ func (m machine) on() error {
 		}
 		return fmt.Errorf("%s is not built yet, run: niwa create %s", m, m)
 	}
-	b, _ := os.ReadFile(filepath.Join(m.dir(), "qemu.pid"))
+	b, _ := os.ReadFile(filepath.Join(m.dir(), m.engine().pidFile()))
 	if pid, err := strconv.Atoi(strings.TrimSpace(string(b))); err != nil || syscall.Kill(pid, 0) != nil {
 		return fmt.Errorf("%s is off, run: niwa start %s", m, m)
 	}

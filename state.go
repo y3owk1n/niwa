@@ -32,8 +32,8 @@ func (m machine) ready() error {
 	}
 	b, _ := os.ReadFile(m.signature()) // a build that was cut off has none
 	was := append(strings.Split(string(b), "\n"), "", "", "")
-	qemu, err := qemuVersion()
-	if err != nil || slices.Contains(tags, "base") && was[1] == qemu && was[2] == processor() && was[3] == m.guest().finished() {
+	version, err := m.engine().version()
+	if err != nil || slices.Contains(tags, "base") && was[1] == version && was[2] == processor() && was[3] == m.guest().finished() {
 		return err
 	}
 	say(string(m), "niwa or QEMU changed since it was saved, so it is saved again")
@@ -46,12 +46,12 @@ func (m machine) ready() error {
 	}
 	for _, t := range tags {
 		if t != "built" {
-			if err := m.lima("snapshot", "delete", string(m), "--tag", t); err != nil {
+			if err := m.engine().drop(t); err != nil {
 				return err
 			}
 		}
 	}
-	if err := m.lima("snapshot", "apply", string(m), "--tag", "built"); err != nil {
+	if err := m.engine().restore("built"); err != nil {
 		return err
 	}
 	if err := m.finish(r, ""); err != nil {
@@ -146,20 +146,9 @@ func (m machine) clone(to machine, owner string, q *qmp, share string) (err erro
 	return nil
 }
 
-// save keeps the machine as it is now, and restarts QEMU. On a Mac, QEMU 11.2
-// leaves the firmware's flash chip writable after a save, and the machine then
-// hangs when it changes a firmware setting.
+// save keeps the machine as it is now.
 func (m machine) save(tag string) error {
-	// QEMU forgets a graphics command that it gets just before a save, and the desktop
-	// then waits for it forever. While the machine stands still, QEMU finishes them.
-	if err := m.tell("stop"); err != nil {
-		return err
-	}
-	time.Sleep(100 * time.Millisecond)
-	if err := m.lima("snapshot", "create", string(m), "--tag", tag); err != nil {
-		return errors.Join(err, m.tell("cont"))
-	}
-	if err := m.discard(); err != nil {
+	if err := m.engine().save(tag); err != nil {
 		return err
 	}
 	return m.reset(tag)
@@ -167,20 +156,7 @@ func (m machine) save(tag string) error {
 
 // reset puts the machine back to a saved state, and its clock to now.
 func (m machine) reset(tag string) error {
-	var err error
-	if m.running() {
-		m.guest().leaving()
-		if err = m.lima("snapshot", "apply", string(m), "--tag", tag); err == nil {
-			err = m.tell("cont") // a save or a copy that was cut off leaves it paused
-		}
-	} else {
-		// The disk lost power when the machine stopped. Loading the state needs no
-		// boot from it, and is faster.
-		started := make(chan struct{})
-		go m.guest().loading(started)
-		err = m.boot(m.guest().screenOptions()+" -loadvm "+quote(tag), "2m", string(m))
-		close(started)
-	}
+	err := m.engine().load(tag)
 	if err != nil && notLoaded.MatchString(err.Error()) {
 		return fmt.Errorf("%w\nthe saved state of %s does not load, build it again with: %s", err, m, m.rebuild())
 	}

@@ -434,14 +434,18 @@ func (q *qmp) vnc() (v vnc, err error) {
 	return v, json.Unmarshal(b, &v)
 }
 
-// view opens the live screen in a VNC app, with a password that is new each time.
 func (m machine) view() error {
 	q, err := m.qmp()
 	if err != nil {
 		return err
 	}
 	defer q.conn.Close()
-	if err := m.guest().viewed(q); err != nil {
+	return m.engine().view(q)
+}
+
+// view opens a VNC app, with a password that is new each time.
+func (l lima) view(q *qmp) error {
+	if err := l.m.guest().viewed(q); err != nil {
 		return err
 	}
 	password := rand.Text()[:8] // VNC reads no more than 8 characters

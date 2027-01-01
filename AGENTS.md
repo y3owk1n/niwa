@@ -25,7 +25,8 @@ belongs in the repo of that tool, or in its folder in `examples`.
 
 Each command is a function in a `cmd_` file, with its help. `main.go` puts them in order.
 What differs between Linux and Windows is behind the interface in `guest.go`, so no other
-file asks which system a machine runs. A change to a command
+file asks which system a machine runs. What runs the machine is behind the one in
+`engine.go`, which `lima.go` implements. A change to a command
 updates `docs/reference.md` and `skills/niwa/SKILL.md`, when they name that command, in the
 same commit. The tools of `niwa mcp` are in the `mcp` files.
 

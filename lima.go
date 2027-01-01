@@ -23,15 +23,29 @@ func limactl(stop context.Context, args ...string) *exec.Cmd {
 	return c
 }
 
-// lima runs limactl quietly, and shows what it said when it fails.
-func (m machine) lima(args ...string) error { return m.limaQEMU("", args...) }
+// lima is the engine of a machine that runs Linux or Windows.
+type lima struct{ m machine }
 
-// limaQEMU also gives QEMU more options, for the commands that start it.
-func (m machine) limaQEMU(options string, args ...string) error {
-	return m.limaUntil(context.Background(), options, args...)
+func (l lima) sshName() string { return "lima-" + string(l.m) }
+
+func (l lima) diskFile() string { return "lima.yaml" }
+
+func (l lima) pidFile() string { return "qemu.pid" }
+
+func (l lima) ready() error { return errors.Join(hostReady(), qemuSaves()) }
+
+func (l lima) version() (string, error) { return qemuVersion() }
+
+// run runs limactl quietly, and shows what it said when it fails.
+func (l lima) run(args ...string) error { return l.runQEMU("", args...) }
+
+// runQEMU also gives QEMU more options, for the commands that start it.
+func (l lima) runQEMU(options string, args ...string) error {
+	return l.runUntil(context.Background(), options, args...)
 }
 
-func (m machine) limaUntil(stop context.Context, options string, args ...string) error {
+func (l lima) runUntil(stop context.Context, options string, args ...string) error {
+	m := l.m
 	c := limactl(stop, append([]string{"--tty=false"}, args...)...)
 	if options != "" {
 		if err := hostReady(); err != nil {
@@ -45,7 +59,7 @@ func (m machine) limaUntil(stop context.Context, options string, args ...string)
 	}
 	why := limaSaid(err, out).Error()
 	if options != "" {
-		if said := m.qemuSaid(); said != "" && strings.HasPrefix(why, "exiting, status=") { // only Lima's own state
+		if said := l.qemuSaid(); said != "" && strings.HasPrefix(why, "exiting, status=") { // only Lima's own state
 			why = said
 		} else if said != "" {
 			why += "\n" + said
@@ -94,10 +108,10 @@ func limaSaid(err error, log []byte) error {
 
 // qemuSaid is why the last start failed. Lima keeps what QEMU wrote, and its own last
 // words, in a log only. Those words can come a moment after limactl ends.
-func (m machine) qemuSaid() string {
+func (l lima) qemuSaid() string {
 	var lines []string
 	for range 20 {
-		b, _ := os.ReadFile(filepath.Join(m.dir(), "ha.stderr.log"))
+		b, _ := os.ReadFile(filepath.Join(l.m.dir(), "ha.stderr.log"))
 		lines = nil
 		for line := range bytes.Lines(b) {
 			var l struct{ Level, Msg string }
@@ -117,44 +131,35 @@ func (m machine) qemuSaid() string {
 	return strings.Join(lines, "\n")
 }
 
-func (m machine) running() bool {
-	out, _ := limactl(context.Background(), "list", "--format", "{{.Status}}", string(m)).Output()
+func (l lima) running() bool {
+	out, _ := limactl(context.Background(), "list", "--format", "{{.Status}}", string(l.m)).Output()
 	return strings.TrimSpace(string(out)) == "Running"
-}
-
-func (m machine) start() error {
-	if m.running() {
-		return nil
-	}
-	return m.boot(m.guest().screenOptions(), "5m", string(m))
 }
 
 // boot starts what Lima calls instance, which is the name or a config to create it from.
 // Lima chooses a free port for SSH, and another program can take it before QEMU does.
 // A second start gets a new port.
-func (m machine) boot(options, limit string, instance ...string) error {
-	return m.bootUntil(context.Background(), options, limit, instance...)
+func (l lima) boot(options, limit string, instance ...string) error {
+	return l.bootUntil(context.Background(), options, limit, instance...)
 }
 
-func (m machine) bootUntil(stop context.Context, options, limit string, instance ...string) error {
-	err := m.limaUntil(stop, options, append([]string{"start", "--timeout", limit}, instance...)...)
+func (l lima) bootUntil(stop context.Context, options, limit string, instance ...string) error {
+	err := l.runUntil(stop, options, append([]string{"start", "--timeout", limit}, instance...)...)
 	if err != nil && strings.Contains(err.Error(), "Could not set up host forwarding rule") {
-		err = m.limaQEMU(options, "start", "--timeout", limit, string(m))
+		err = l.runQEMU(options, "start", "--timeout", limit, string(l.m))
 	}
 	return err
 }
 
-// discard stops the machine at once. Only saved states are kept, and a desktop
-// can ignore the power button.
-func (m machine) discard() error {
-	if !m.running() {
+func (l lima) discard() error {
+	if !l.running() {
 		return nil
 	}
-	if q, err := m.qmp(); err == nil {
+	if q, err := l.m.qmp(); err == nil {
 		_ = q.do("quit", nil) // QEMU can close the socket before it answers
 		q.conn.Close()
 	}
-	return m.lima("stop", "--force", string(m))
+	return l.run("stop", "--force", string(l.m))
 }
 
 // tell gives QEMU one command.
@@ -167,10 +172,10 @@ func (m machine) tell(command string) error {
 	return q.do(command, nil)
 }
 
-func (m machine) delete() error { return m.lima("delete", "--force", string(m)) }
+func (l lima) delete() error { return l.run("delete", "--force", string(l.m)) }
 
-// tags names the saved states.
-func (m machine) tags() ([]string, error) {
+func (l lima) tags() ([]string, error) {
+	m := l.m
 	if _, err := os.Stat(filepath.Join(m.dir(), "disk")); errors.Is(err, fs.ErrNotExist) {
 		return nil, nil // the download of its image failed
 	}
@@ -180,6 +185,67 @@ func (m machine) tags() ([]string, error) {
 	}
 	return strings.Fields(out), nil
 }
+
+// create makes the machine from a config. It also downloads its image.
+func (l lima) create(stop context.Context, how plan) error {
+	f, err := os.CreateTemp("", "niwa-*.yaml")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	_, err = f.WriteString(how.config)
+	if err := errors.Join(err, f.Close()); err != nil {
+		return err
+	}
+	return l.firstBoot(stop, how.options, how.limit, f.Name())
+}
+
+func (l lima) start() error { return l.boot(l.m.guest().screenOptions(), "5m", string(l.m)) }
+
+func (l lima) shutDown() error { return l.run("stop", string(l.m)) }
+
+// save keeps the machine as it is now. On a Mac, QEMU 11.2 leaves the firmware's flash chip
+// writable after a save, and the machine then hangs when it changes a firmware setting. So
+// it goes on only after a load.
+func (l lima) save(tag string) error {
+	on := l.running()
+	if on {
+		// QEMU forgets a graphics command that it gets just before a save, and the desktop
+		// then waits for it forever. While the machine stands still, QEMU finishes them.
+		if err := l.m.tell("stop"); err != nil {
+			return err
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	err := l.run("snapshot", "create", string(l.m), "--tag", tag)
+	if err != nil && on {
+		err = errors.Join(err, l.m.tell("cont"))
+	}
+	if err != nil {
+		return err
+	}
+	return l.discard()
+}
+
+func (l lima) load(tag string) error {
+	if l.running() {
+		l.m.guest().leaving()
+		if err := l.restore(tag); err != nil {
+			return err
+		}
+		return l.m.tell("cont") // a save or a copy that was cut off leaves it paused
+	}
+	// The disk lost power when the machine stopped. Loading the state needs no
+	// boot from it, and is faster.
+	started := make(chan struct{})
+	go l.m.guest().loading(started)
+	defer close(started)
+	return l.boot(l.m.guest().screenOptions()+" -loadvm "+quote(tag), "2m", string(l.m))
+}
+
+func (l lima) restore(tag string) error { return l.run("snapshot", "apply", string(l.m), "--tag", tag) }
+
+func (l lima) drop(tag string) error { return l.run("snapshot", "delete", string(l.m), "--tag", tag) }
 
 // status names every machine that exists, and whether it runs.
 func status() (names []machine, state map[machine]string, err error) {
