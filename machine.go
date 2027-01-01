@@ -11,7 +11,7 @@ import (
 	"syscall"
 )
 
-// A machine is a Lima VM built from the recipe of the same name.
+// A machine is a virtual computer built from the recipe of the same name.
 type machine string
 
 func home() string {
@@ -21,8 +21,6 @@ func home() string {
 	h, _ := os.UserHomeDir()
 	return filepath.Join(h, ".niwa")
 }
-
-func (m machine) dir() string { return filepath.Join(home(), "lima", string(m)) }
 
 // kind is the name of the recipe. A copy of a machine keeps that name in a file.
 func (m machine) kind() string {

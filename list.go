@@ -13,7 +13,7 @@ func listMachines(asJSON bool) error {
 	list := make([]listed, 0, len(names))
 	old := 0
 	for _, m := range names {
-		l := listed{Name: string(m), State: state[m], Bytes: diskUse(m.dir()), Note: m.outdated()}
+		l := listed{Name: string(m), State: state[m], Bytes: m.space(), Note: m.outdated()}
 		if done, err := m.built(); err == nil && !done {
 			l.Note = "its build did not finish"
 			if unlock, err := m.tryLock(); err == nil {

@@ -36,7 +36,11 @@ func (m machine) ready() error {
 	if err != nil || slices.Contains(tags, "base") && was[1] == version && was[2] == processor() && was[3] == m.guest().finished() {
 		return err
 	}
-	say(string(m), "niwa or QEMU changed since it was saved, so it is saved again")
+	if slices.Contains(tags, "base") {
+		say(string(m), "niwa or what runs it changed since it was saved, so it is saved again")
+	} else {
+		say(string(m), "it has no saved state to start from yet, so it boots and is saved")
+	}
 	r, err := m.recipe()
 	if err != nil {
 		return err
@@ -114,7 +118,8 @@ func (m machine) clone(to machine, owner string, q *qmp, share string) (err erro
 		}
 		defer func() { err = errors.Join(err, q.do("cont", nil)) }()
 	}
-	if err := errors.Join(os.RemoveAll(to.dir()), os.Mkdir(to.dir(), 0o700)); err != nil {
+	dir := filepath.Join(filepath.Dir(m.dir()), string(to)) // from then on, to.dir finds it
+	if err := errors.Join(os.RemoveAll(dir), os.Mkdir(dir, 0o700)); err != nil {
 		return err
 	}
 	defer func() {
@@ -129,6 +134,9 @@ func (m machine) clone(to machine, owner string, q *qmp, share string) (err erro
 		if err := os.WriteFile(to.ownerFile(), []byte(owner), 0o644); err != nil {
 			return err
 		}
+	}
+	if m.isMac() {
+		return mac{m}.copyTo(to)
 	}
 	files, err := os.ReadDir(m.dir())
 	if err != nil {

@@ -188,7 +188,7 @@ func completeMachines() ([]string, cobra.ShellCompDirective) {
 	for _, f := range files {
 		names = append(names, recipeName(f))
 	}
-	copies, _ := filepath.Glob(filepath.Join(home(), "lima", "*", "niwa-copy-of"))
+	copies, _ := filesOf("niwa-copy-of")
 	for _, f := range copies {
 		names = append(names, filepath.Base(filepath.Dir(f)))
 	}

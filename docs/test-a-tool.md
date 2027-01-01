@@ -85,7 +85,7 @@ commands in a check:
 - `niwa type "$1" "some text"` types on the machine's keyboard.
 - `niwa key "$1" super+q` presses keys together.
 - `niwa clipboard "$1" "日本"` puts any text on the clipboard, to paste with
-  `niwa key "$1" ctrl+v`. Without a text, it prints what an app copied.
+  `niwa key "$1" ctrl+v`, or `super+v` on macOS. Without a text, it prints what an app copied.
 - `niwa click "$1" 640 400` clicks at a pixel of the screenshot. Add `right`,
   `middle`, or `double` for another click.
 - `niwa move "$1" 640 400` moves the pointer there, `niwa scroll "$1" down 3` turns
@@ -110,12 +110,13 @@ An app needs time to open, so these commands can wait up to a number of seconds:
 
 To watch a check while it runs, open the screen with `niwa view gnome`.
 
-To test on Windows as well, read [Test on Windows](windows.md).
+To test on Windows or macOS as well, read [Test on Windows](windows.md) or
+[Test on macOS](macos.md).
 
 ## Test at another scale
 
 Desktops start at 100% scale. To test at 160%, set the scale before you open your app.
-Windows does not offer 160%, so take 150% or 175% there.
+Windows does not offer 160%, so take 150% or 175% there. macOS has only 100% and 200%.
 
 ```sh
 niwa screen "$1" 1.6
@@ -127,7 +128,8 @@ pixels of the screen and the units of the desktop.
 
 ## Test with two monitors
 
-Every machine starts with one monitor, and each check starts with one again.
+Every machine starts with one monitor, and each check starts with one again. A macOS
+machine has no second one.
 
 1. Turn the second monitor on.
 

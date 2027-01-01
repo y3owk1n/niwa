@@ -97,3 +97,23 @@ func copyCommand() *cobra.Command {
 func deleteCommand() *cobra.Command {
 	return locked(byName, "delete MACHINE...", "Delete machines", told("deleting", "is deleted", machine.delete))
 }
+
+// macHostCommands are for niwa itself, which starts them in another process.
+func macHostCommands() []*cobra.Command {
+	host := &cobra.Command{Use: macHostCommand, Hidden: true, Args: cobra.MinimumNArgs(2), RunE: func(_ *cobra.Command, args []string) error {
+		m := machine(args[0])
+		switch args[1] {
+		case "install":
+			return installMac(m, args[2])
+		case "newest":
+			address, err := newestMac()
+			fmt.Println(address)
+			return err
+		case "identity":
+			return newIdentity(m.dir())
+		}
+		return hostMac(m, args[1], append(args[2:], "")[0])
+	}}
+	relay := &cobra.Command{Use: macRelayCommand, Hidden: true, Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error { return relayMac() }}
+	return []*cobra.Command{host, relay}
+}

@@ -249,8 +249,30 @@ func (l lima) drop(tag string) error { return l.run("snapshot", "delete", string
 
 // status names every machine that exists, and whether it runs.
 func status() (names []machine, state map[machine]string, err error) {
+	names, state, err = limaStatus()
+	if err != nil {
+		return nil, nil, err
+	}
+	dirs, err := os.ReadDir(macs())
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, nil, err
+	}
+	for _, d := range dirs {
+		m := machine(d.Name())
+		if !m.exists() {
+			continue
+		}
+		names = append(names, m)
+		if state[m] = "Stopped"; m.running() {
+			state[m] = "Running"
+		}
+	}
+	return names, state, nil
+}
+
+func limaStatus() (names []machine, state map[machine]string, err error) {
 	if _, err := os.Stat(filepath.Join(home(), "lima")); errors.Is(err, fs.ErrNotExist) {
-		return nil, nil, nil
+		return nil, map[machine]string{}, nil
 	}
 	out, err := limaPrints("list", "--format", "{{.Name}}\t{{.Status}}")
 	if err != nil {

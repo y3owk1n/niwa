@@ -40,7 +40,7 @@ Then ask for a test in your own words.
 project, such as `AGENTS.md`.
 
 ```md
-To run or test this project on Linux or Windows, run `niwa guide` and follow it.
+To run or test this project on Linux, Windows, or macOS, run `niwa guide` and follow it.
 ```
 
 The same text is an [agent skill](https://agentskills.io) in
@@ -56,7 +56,7 @@ it keeps them, and the AI then finds niwa by itself.
   read what these two get.
 - The server cannot delete a machine or run `niwa clean`. It can turn machines off.
 - A build of a missing machine takes disk space and minutes. The server asks the AI to
-  check with you before it builds `windows`.
+  check with you before it builds `windows` or `macos`.
 
 A screenshot goes to the company that runs your AI, as your messages do. Keep passwords and
 private data off a machine that an AI looks at.

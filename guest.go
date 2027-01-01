@@ -7,8 +7,8 @@ import (
 	"time"
 )
 
-// A guest is the system that a machine runs. It is all that differs between Linux and
-// Windows, so a new system needs a type with these functions, and nothing else.
+// A guest is the system that a machine runs. It is all that differs between Linux, Windows,
+// and macOS inside the machine, so a new system needs a type with these functions, and nothing else.
 type guest interface {
 	// Its build.
 	recipeFile() string                       // the name of its script in machines
@@ -66,6 +66,9 @@ type plan struct {
 func (m machine) guest() guest {
 	if _, err := fs.Stat(recipes, "machines/"+m.kind()+".ps1"); err == nil {
 		return windows{m}
+	}
+	if m.isMac() {
+		return newMacos(m)
 	}
 	return linux{m}
 }

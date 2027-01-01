@@ -29,7 +29,7 @@ func clean() error {
 		return err
 	}
 	installed := func(path string) error { return windows{machine(filepath.Base(filepath.Dir(path)))}.installed() }
-	copies, err := filepath.Glob(filepath.Join(home(), "lima", "*", "niwa-owner"))
+	copies, err := filesOf("niwa-owner")
 	if err != nil {
 		return err
 	}

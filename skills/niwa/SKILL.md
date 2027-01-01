@@ -1,6 +1,6 @@
 ---
 name: niwa
-description: Run and test any program on disposable Linux and Windows desktops with the niwa command. Use when a program has to run on another system than this one, when a bug shows on only one distro or desktop, or when a project has a niwa.toml.
+description: Run and test any program on disposable Linux, Windows, and macOS desktops with the niwa command. Use when a program has to run on another system than this one, when a bug shows on only one distro or desktop, or when a project has a niwa.toml.
 ---
 
 # Test with niwa
@@ -20,8 +20,9 @@ niwa start fedora     # builds a missing one first, which takes minutes
 ```
 
 Take a machine without a desktop (`fedora`, `debian`, `ubuntu`, `opensuse`) for a command
-line tool. Each machine that runs needs 4 GB of memory, and `windows` 8 GB. Ask the user
-before you build `windows`, because that takes about an hour and a manual download.
+line tool. Each machine that runs needs 4 GB of memory, and `windows` and `macos` 8 GB. Ask
+the user before you build one of those two. `windows` takes about an hour and a manual
+download, and `macos` a download of 25 GB and a Mac with macOS 27.
 
 ## 2. Run the program
 
@@ -55,7 +56,10 @@ niwa log gnome                                # the output of the last niwa app
   estimate from a picture misses when you see the picture smaller than its file.
 - `--text` and `niwa read` recognise letters in a screenshot, and can misread small or
   unusual ones. Look for what `niwa read` prints, or for a colour with `niwa find gnome ff00ff`.
-- `niwa monitors gnome 2` adds a second monitor, and `--monitor 2` uses it.
+- `niwa monitors gnome 2` adds a second monitor, and `--monitor 2` uses it. `macos` has one.
+- On `macos`, shortcuts use `super`, which is the Command key. Run
+  `niwa run macos niwa-allow /opt/NAME/App.app` before you start an app that controls other
+  apps or records the screen. It takes the path of a program too.
 - `niwa screen gnome 1.5` sets the scale. Desktop apps often break there.
 - `niwa reset gnome` gives you a clean machine.
 
