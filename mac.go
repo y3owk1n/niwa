@@ -35,6 +35,7 @@ const (
 	macHostCommand         = "mac-host"
 	macRelayCommand        = "mac-relay"
 	macState, macStateDisk = "memory", "disk"
+	macSize                = "size" // of its monitor, in pixels and pixels per inch
 )
 
 func (e mac) sshName() string { return "niwa-" + string(e.m) }
@@ -77,7 +78,25 @@ func copyState(from, to string) error {
 			return fmt.Errorf("copy its %s: %w\n%s", name, err, out)
 		}
 	}
-	return nil
+	b, err := os.ReadFile(filepath.Join(from, macSize))
+	if errors.Is(err, fs.ErrNotExist) { // it has the first one
+		return os.RemoveAll(filepath.Join(to, macSize))
+	}
+	return errors.Join(err, os.WriteFile(filepath.Join(to, macSize), b, 0o644))
+}
+
+// monitorSize is the size that the machine in this folder has, or had when it was saved. A load
+// sets the monitor to the size in the configuration, and macOS takes another size for a new monitor.
+func monitorSize(dir string) (w, h, density int) {
+	b, _ := os.ReadFile(filepath.Join(dir, macSize))
+	if n, _ := fmt.Sscan(string(b), &w, &h, &density); n != 3 {
+		return macWidth, macHeight, macDensity
+	}
+	return w, h, density
+}
+
+func writeMonitorSize(dir string, w, h, density int) error {
+	return os.WriteFile(filepath.Join(dir, macSize), fmt.Appendln(nil, w, h, density), 0o644)
 }
 
 func (e mac) running() bool {

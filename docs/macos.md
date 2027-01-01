@@ -82,12 +82,8 @@ niwa run macos osascript -e 'tell application "System Events" to tell process "F
 - **There is one monitor.** Apple's framework allows no second one, so
   `niwa monitors macos 2` fails.
 - **The screen has 1280 by 800 pixels.** `niwa screen` changes that, and takes the scales
-  1 and 2.
-- **Let `prepare` change the size of the screen, if your checks do.** When `prepare` leaves
-  it at 1280 by 800, macOS takes no new size in the checks. `niwa screen macos 1440x900` in
-  `prepare` is enough.
-- **The system can lose its active space after a reset.** A window manager that asks for
-  it, such as mimi, then gets an error.
+  1 and 2. The first change after a reset takes about 20 seconds. When all your checks need
+  another size, set it in `prepare`, and they start with it.
 - **Shortcuts use the Command key.** It is `super` in niwa, so you paste with
   `niwa key macos super+v`.
 - **`niwa open` uses Safari.**
