@@ -48,7 +48,7 @@ func commands() *cobra.Command {
 	cobra.EnableCommandSorting = false // the order below is the order of use
 	root := &cobra.Command{
 		Use:           "niwa",
-		Short:         "Test a tool on disposable Linux and Windows desktops",
+		Short:         "Test a tool on disposable Linux, Windows, and macOS desktops",
 		Version:       ownVersion(),
 		SilenceErrors: true,
 		SilenceUsage:  true,

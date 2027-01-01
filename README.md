@@ -1,10 +1,11 @@
 # niwa
 
-niwa runs your tool on disposable Linux and Windows desktops, and checks that the
-tool works there. It runs on Linux, on Macs, and on Windows with WSL2. Each desktop
-is a [Lima](https://lima-vm.io) virtual machine, which niwa calls a machine. niwa
-builds a machine once and saves it while it runs. Before each check, niwa resets the
-machine to that saved state. A reset takes about a second.
+niwa runs your tool on disposable Linux, Windows, and macOS desktops, and checks that
+the tool works there. It runs on Linux, on Macs, and on Windows with WSL2. macOS desktops
+need a Mac. Each desktop is a virtual machine, which niwa calls a machine. niwa builds a
+machine once and saves it while it runs. Before each check, niwa resets the machine to
+that saved state. A reset takes about a second on Linux, and up to 12 seconds on Windows
+and macOS.
 
 niwa is alpha software. Until version 1.0, a new minor version such as 0.2.0 can change
 how things work, and the [changelog](https://github.com/y3owk1n/niwa/releases) says what.

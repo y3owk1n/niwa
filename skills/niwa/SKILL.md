@@ -5,8 +5,9 @@ description: Run and test any program on disposable Linux, Windows, and macOS de
 
 # Test with niwa
 
-A machine is a virtual desktop on this computer. A reset takes about a second and undoes
-everything, so install, delete, and break what you like on it.
+A machine is a virtual desktop on this computer. A reset undoes everything, so install,
+delete, and break what you like on it. It takes about a second on Linux, and up to 12
+seconds on Windows and macOS.
 
 When you have the tools of `niwa mcp`, use them for the steps below. They return the screen
 as a picture. The commands here are for a shell.
