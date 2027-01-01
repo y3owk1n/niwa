@@ -37,7 +37,13 @@ mkdir -p /usr/local/bin /usr/local/libexec /opt
 # itself, and not for those of the SSH server.
 cat > /usr/local/libexec/niwa-app <<'X'
 #!/bin/zsh -eu
-program=$(whence -p -- $1) || { echo "no program named $1" >&2; exit 127; }
+if [[ $1 = *.app ]]; then
+  [[ $1 = */* ]] && all=($1(N-/)) || all=({/opt/*,/opt/*/*,/Applications,/System/Applications,/System/Applications/Utilities}/$1(N-/))
+  [ $#all != 0 ] || { echo "no app named $1" >&2; exit 127; }
+  program=$all[1]/Contents/MacOS/$(/usr/libexec/PlistBuddy -c "Print CFBundleExecutable" $all[1]/Contents/Info.plist)
+else
+  program=$(whence -p -- $1) || { echo "no program named $1" >&2; exit 127; }
+fi
 shift
 job=niwa.app.$$.$RANDOM plist=$(mktemp /tmp/niwa-app.XXXXXX)
 rm -f /tmp/app.log
@@ -57,6 +63,14 @@ plutil -insert LimitLoadToSessionType -string Aqua $plist
 mv $plist $plist.plist
 launchctl bootstrap gui/$UID $plist.plist
 echo $job > /tmp/app.job
+# An app that a person opens comes to the front. One that launchd starts does not.
+[[ ${all-} ]] || exit 0
+for i in {1..30}; do
+  pid=$(launchctl print gui/$UID/$job | awk '/^\tpid = /{print $3}')
+  [ -n "$pid" ] || break
+  ! osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $pid) to true" > /dev/null 2>&1 || break
+  sleep 0.1
+done
 X
 # Lets programs control the computer, see the keys, record the screen, and send commands to
 # Finder and System Events, as a person does in System Settings. Takes apps, programs, and
