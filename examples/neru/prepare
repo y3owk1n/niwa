@@ -1,15 +1,22 @@
 #!/bin/bash
 # Gets a machine ready for Neru, once: GNOME's extension, and the prompt that
-# asks whether Neru may control the pointer.
+# asks whether Neru may control the pointer. On macOS, niwa-allow answers that.
 set -euo pipefail
 m=$1; . "$(dirname "$0")/lib.sh"
 if [ "$kind" = windows ]; then
   # Without a config file, Neru asks whether to create one. The first start of
   # Edge is slow, so that happens here too.
   niwa screen "$m" 1.5 # see below
-  niwa run "$m" neru config init >/dev/null
+  niwa run "$m" $neru config init >/dev/null
   start_neru; niwa open "$m" pages/form.html; settled_hints >/dev/null
   niwa quit "$m" msedge; niwa quit "$m" neru
+  exit
+fi
+if [ "$kind" = macos ]; then
+  niwa screen "$m" 2560x1600 2 # so a mix-up of pixels and points shows
+  niwa run "$m" niwa-allow $neru
+  niwa run "$m" $neru config init >/dev/null # without a config file, Neru asks for one
+  start_neru; niwa quit "$m" neru
   exit
 fi
 # At a scale such as 1.6, a mix-up of pixels and the desktop's units shows. GNOME has

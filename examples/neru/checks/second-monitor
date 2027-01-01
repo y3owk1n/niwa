@@ -2,6 +2,7 @@
 # The same with two monitors, for a window on the second one.
 set -euo pipefail
 m=$1; . "$(dirname "$0")/../lib.sh"
+skip_on "macOS has one monitor" macos
 skip_on "$no_place" river wayfire labwc mango budgie scroll
 niwa monitors "$m" 2; sleep 1
 start_neru

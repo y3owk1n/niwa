@@ -1,9 +1,9 @@
 name = "neru"
 # Set NERU_SRC to a clone of https://github.com/y3owk1n/neru. To test programs that
-# you already built, set NERU_BIN, NERU_EXE for Windows, or both.
+# you already built, set NERU_BIN, NERU_EXE for Windows, NERU_MAC for macOS, or several.
 build = "./build-neru"
 recipes = "machines" # neru-build, which build-neru uses
-files = ["build/neru", "build/neru.exe", "pages"]
+files = ["build/neru", "build/neru.exe", "build/macos", "pages"]
 prepare = "prepare"
 checks = "checks"
 machines = ["gnome", "kde", "hyprland"]
