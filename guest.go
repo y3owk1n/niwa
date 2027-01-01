@@ -43,6 +43,7 @@ type guest interface {
 	exitCode() string // a script that prints the code of the last app
 	logSince(stop context.Context, id string, n int, ssh ...string) (now string, from int, more []byte, err error)
 	quit(program string) error
+	systemLog(since time.Time) string          // a script that prints the log of the system, if niwa can read it
 	pages() string                             // the folder of all tools, as a browser names it
 	missing(path string) (file, script string) // a script that fails when the file of a page is not there
 	browse(address string, monitor int) error

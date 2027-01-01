@@ -217,6 +217,12 @@ echo "$now"; echo $n; tail -c +$((n + 1)) $f`, n, quote(id)), nil, &out, io.Disc
 	return now, from, more, err
 }
 
+// systemLog leaves out what the saved state had already. The audit lines are mostly niwa's own
+// connections.
+func (l linux) systemLog(since time.Time) string {
+	return fmt.Sprintf("sudo journalctl -b --since @%d --no-pager --no-hostname -o short-precise _TRANSPORT=journal + _TRANSPORT=stdout + _TRANSPORT=syslog + _TRANSPORT=kernel", since.Unix())
+}
+
 // quit gives a program ten seconds to exit. Linux keeps only 15 characters of a name.
 func (l linux) quit(program string) error {
 	return l.m.ssh(inSession([]string{"sh", "-c", `name=$(printf %.15s "$0"); sudo pkill -x -- "$name"
@@ -236,9 +242,11 @@ MOZ_ENABLE_WAYLAND=1 GNOME_ACCESSIBILITY=1 setsid firefox "$0" > /dev/null 2>&1 
 func (l linux) card(monitor int) (device string, head int) { return "gpu0", monitor - 1 }
 
 func (l linux) layout() ([]box, error) {
+	stop, cancel := context.WithTimeout(context.Background(), 20*time.Second) // the whole machine can be stuck
+	defer cancel()
 	var out, errs bytes.Buffer
-	err := l.m.ssh(inSession([]string{"timeout", "10", "/etc/niwa/layout"}), nil, &out, &errs)
-	if exitCode(err) == 124 {
+	err := l.m.sshUntil(stop, inSession([]string{"timeout", "10", "/etc/niwa/layout"}), nil, &out, &errs)
+	if exitCode(err) == 124 || stop.Err() != nil {
 		return nil, fmt.Errorf("%w, look with: niwa shot %s", errFrozen, l.m)
 	}
 	if err != nil {

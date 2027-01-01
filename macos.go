@@ -138,6 +138,8 @@ echo "$now"; echo $n; tail -c +$((n + 1)) $f`, n, quote(id)), nil, &out, io.Disc
 	return now, from, more, err
 }
 
+func (g macos) systemLog(time.Time) string { return "" }
+
 func (g macos) quit(program string) error {
 	return g.m.ssh(inMacSession([]string{"sh", "-c", `sudo pkill -x -- "$0"
 for i in $(seq 50); do pgrep -x -- "$0" > /dev/null || exit 0; [ "$i" -lt 25 ] || sudo pkill -KILL -x -- "$0"; sleep 0.2; done; exit 1`, program}), nil, os.Stdout, os.Stderr)

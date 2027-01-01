@@ -334,7 +334,7 @@ func (c *checking) one(m machine, tag string, broken error, name, check string, 
 	}
 	_, done := busy(string(m)+" "+check, fmt.Sprintf("%-*s %-*s", c.wide, name, c.wideCheck, check))
 	defer done()
-	out, err, ran := "", broken, false
+	out, err, ran, reset := "", broken, false, time.Now()
 	if err == nil {
 		err = c.t.fresh(m, tag)
 	}
@@ -371,7 +371,7 @@ func (c *checking) one(m machine, tag string, broken error, name, check string, 
 			r.Output = "it printed nothing, and ended with " + exit.Error()
 		}
 		if ran {
-			r.Output += c.t.evidence(m, left)
+			r.Output += c.t.evidence(m, left, reset)
 			if file := story(steps, left, begun); file != "" {
 				r.Output += "\nsee " + file
 			}
@@ -394,7 +394,7 @@ func (t *tool) failure(m machine, check string) string {
 
 // evidence saves what a failed check left on the machine, because the next check
 // resets it. It returns the lines that name the files.
-func (t *tool) evidence(m machine, dir string) (lines string) {
+func (t *tool) evidence(m machine, dir string, reset time.Time) (lines string) {
 	all, err := m.askLayout()
 	if err != nil && !errors.Is(err, errNoDesktop) { // QEMU still has the picture
 		lines, all = "\n"+errFrozen.Error(), make([]box, 1)
@@ -405,9 +405,12 @@ func (t *tool) evidence(m machine, dir string) (lines string) {
 			lines += "\nsee " + file
 		}
 	}
-	if log := m.appLog(); len(log) > 0 {
-		file := filepath.Join(dir, "app.log")
-		if os.WriteFile(file, log, 0o644) == nil {
+	for _, log := range []struct {
+		name string
+		text []byte
+	}{{"app.log", m.appLog()}, {"system.log", m.systemLog(reset)}} {
+		file := filepath.Join(dir, log.name)
+		if len(log.text) > 0 && os.WriteFile(file, log.text, 0o644) == nil {
 			lines += "\nsee " + file
 		}
 	}
