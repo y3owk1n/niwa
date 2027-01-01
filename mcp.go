@@ -26,7 +26,7 @@ type server struct {
 	jobs []*job
 }
 
-const mcpInstructions = `Run and test any program on disposable Linux and Windows desktops, which are virtual machines on this computer. A fresh start takes about a second and undoes everything on a machine, so install, delete, and break what you like there.
+const mcpInstructions = `Run and test any program on disposable Linux, Windows, and macOS desktops, which are virtual machines on this computer. A fresh start takes about a second on Linux, and up to 12 seconds on Windows and macOS. It undoes everything on a machine, so install, delete, and break what you like there.
 
 Start a machine, copy the program in, and run it. For a program with a window, act, look at the screen that comes back, then act again. Take fedora for a command line tool. Stop the machines that you started when you are done, and leave the others on.
 

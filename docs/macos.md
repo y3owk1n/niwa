@@ -110,6 +110,6 @@ Monitor lists it with a name that starts with `niwa-`.
   screen.
 - **The shell.** SSH goes through a socket between your Mac and the machine, and not over
   the network.
-- **The saved states.** A reset takes 3 to 8 seconds. macOS encrypts the memory of a saved
+- **The saved states.** A reset takes 4 to 12 seconds. macOS encrypts the memory of a saved
   state for your Mac, so it loads nowhere else. After an update of macOS, niwa saves the
   machine again.

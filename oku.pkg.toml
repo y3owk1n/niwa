@@ -2,7 +2,7 @@
 # niwa-main.toml builds the newest commit instead. A change to [runtime] belongs in both.
 [package]
 name = "niwa"
-description = "Tests a tool on disposable Linux and Windows desktops"
+description = "Tests a tool on disposable Linux, Windows, and macOS desktops"
 homepage = "https://github.com/y3owk1n/niwa"
 license = "MIT"
 signer_workflow = "y3owk1n/niwa/.github/workflows/release-please.yml"
