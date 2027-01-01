@@ -56,7 +56,7 @@ lets the program send AppleScript commands to Finder and System Events.
 
 ```sh
 niwa run macos niwa-allow /opt/hello/Hello.app
-niwa app macos /opt/hello/Hello.app/Contents/MacOS/Hello
+niwa app macos Hello.app
 ```
 
 It takes the path of an app, the path of a program, or the id of an app, such as
@@ -86,8 +86,9 @@ niwa run macos osascript -e 'tell application "System Events" to tell process "F
 - **Shortcuts use the Command key.** It is `super` in niwa, so you paste with
   `niwa key macos super+v`.
 - **`niwa open` uses Safari.**
-- **`niwa app` starts a program, and not an app folder.** Name the program inside it, such
-  as `Hello.app/Contents/MacOS/Hello`, or run `niwa run macos open -a Hello`.
+- **`niwa app` also starts an app.** `niwa app macos Hello.app` starts the program inside
+  it, so `niwa log` has its output. niwa looks for the app in the folder of your tool and
+  among the apps of macOS. A path works too. `niwa quit` takes the name of the program.
 - **The checks run one after another.** `--jobs` makes no copies of a macOS machine.
 - **Two macOS machines can run at the same time.** Apple's license and framework allow no
   more, and other apps that run macOS machines count too.
