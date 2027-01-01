@@ -22,7 +22,7 @@ func (g macos) recipeFile() string { return g.m.kind() + ".zsh" }
 
 func (g macos) memory() int { return macMemory }
 
-func (g macos) finished() string { return "1" }
+func (g macos) finished() string { return "2" }
 
 func (g macos) screenOptions() string { return "" }
 
@@ -62,9 +62,20 @@ for i in $(seq 45); do
   [ $quiet -lt 3 ] || exit 0
 done`
 
+// settle also loads the machine once. The first load after a boot gives the monitor another id,
+// and macOS can then leave its spaces at the old one. A new size brings them along, and the id
+// stays in all later loads.
 func (g macos) settle() error {
 	_ = g.m.ssh(macQuiet, nil, io.Discard, io.Discard) // one that is never quiet works too
-	return g.colours()
+	if err := g.m.save("first"); err != nil {
+		return err
+	}
+	for _, h := range []int{macHeight + 100, macHeight} {
+		if err := g.resize(1, macWidth, h, 1); err != nil {
+			return err
+		}
+	}
+	return mac{g.m}.drop("first")
 }
 
 func (g macos) colours() error {
@@ -162,23 +173,52 @@ func (g macos) resize(monitor, w, h int, scale float64) error {
 		return errors.New("macOS has the scales 1 and 2")
 	}
 	size := map[string]any{"w": w, "h": h, "density": int(macDensity * scale * scale)}
-	for end := time.Now().Add(5 * time.Second); ; time.Sleep(100 * time.Millisecond) {
-		err := mac{g.m}.ask("niwa-size", size)
-		if err == nil {
-			break
-		}
-		if !strings.Contains(err.Error(), "at this time") { // it says so for a moment after each load
-			return err
-		}
-		if time.Now().After(end) {
-			return errors.New("macOS takes no new size when prepare left the screen at its first one, so let prepare set another size, see " + docs + "macos.md")
-		}
+	err := g.reconfigure(size, time.Second)
+	if err != nil && strings.Contains(err.Error(), notNow) {
+		err = g.reload(size)
+	}
+	if err != nil {
+		return err
 	}
 	want := fmt.Sprintf("%d %d", int(float64(w)/scale), int(float64(h)/scale))
 	if err := g.m.waitFor(10*time.Second, "/usr/local/libexec/niwa-layout | grep -q ' "+want+"$'"); err != nil {
 		return fmt.Errorf("macOS did not take the size %dx%d at the scale %g, see: niwa monitors %s", w, h, scale, g.m)
 	}
 	return g.colours()
+}
+
+const notNow = "at this time"
+
+// reconfigure tries again for a moment, because macOS refuses a new size just after a load.
+func (g macos) reconfigure(size map[string]any, limit time.Duration) error {
+	for end := time.Now().Add(limit); ; time.Sleep(100 * time.Millisecond) {
+		err := mac{g.m}.ask("niwa-size", size)
+		if err == nil || !strings.Contains(err.Error(), notNow) || time.Now().After(end) {
+			return err
+		}
+	}
+}
+
+// reload saves the machine as it is, and loads it with one more pixel per inch. macOS takes that
+// for another monitor. Apple's framework refuses a new size for the monitor of the save, but not
+// for another one.
+func (g macos) reload(size map[string]any) error {
+	e, tag := mac{g.m}, "reload"
+	defer func() { _ = e.drop(tag) }()
+	if err := e.ask("niwa-save", map[string]any{"tag": tag}); err != nil {
+		return err
+	}
+	w, h, density := monitorSize(g.m.savedState(tag))
+	if err := writeMonitorSize(g.m.savedState(tag), w, h, density+1); err != nil {
+		return err
+	}
+	if err := e.load(tag); err != nil {
+		return err
+	}
+	if err := g.reconfigure(size, 10*time.Second); err != nil { // before the clock, later it is refused at times
+		return err
+	}
+	return g.m.waitFor(20*time.Second, g.clock(time.Now(), tag))
 }
 
 func (g macos) aim(_ *pointer, monitor int, _ picture) error {

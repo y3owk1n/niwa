@@ -151,6 +151,10 @@ breaks a key of `niwa.toml`, a command, or an input of `action.yml`. Never delet
   the machine in our test, and its VNC server listens on every network.
 - **A saved state of macOS loads only with the same devices.** After a change in
   `configure`, change `macShape`, and each machine is saved again.
+- **Load a saved state of macOS with the size that its monitor had.** With another one, macOS
+  sees a new monitor, and at times cannot tell which space is in front. With the right one,
+  Apple's framework refuses each new size. `niwa screen` then saves the machine as it is, and
+  loads it with another monitor.
 - **A saved state of macOS does not load on a locked Mac.** The file stays readable, but
   macOS holds back the key to it. The screen and the input still work.
 - **Turn the first-day jobs of macOS off.** A new macOS downloads gigabytes and looks

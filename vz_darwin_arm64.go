@@ -184,7 +184,7 @@ func (h *host) configure() (config objc.ID, err error) {
 	send(network, "setAttachment:", create("VZNATNetworkDeviceAttachment"))
 	send(network, "setMACAddress:", with("VZMACAddress", "initWithString:", text(string(address))))
 	graphics := create("VZMacGraphicsDeviceConfiguration")
-	send(graphics, "setDisplays:", list(with("VZMacGraphicsDisplayConfiguration", "initWithWidthInPixels:heightInPixels:pixelsPerInch:", macWidth, macHeight, macDensity)))
+	send(graphics, "setDisplays:", list(monitor(monitorSize(h.m.dir()))))
 
 	config = create("VZVirtualMachineConfiguration")
 	send(config, "setPlatform:", platform)
@@ -619,11 +619,14 @@ func (h *host) closed() {
 func (h *host) resize(w, height, density int) error {
 	var e objc.ID
 	display := send(send(send(send(h.vm, "graphicsDevices"), "firstObject"), "displays"), "firstObject")
-	config := with("VZMacGraphicsDisplayConfiguration", "initWithWidthInPixels:heightInPixels:pixelsPerInch:", w, height, density)
-	if !get[bool](display, "reconfigureWithConfiguration:error:", config, unsafe.Pointer(&e)) {
+	if !get[bool](display, "reconfigureWithConfiguration:error:", monitor(w, height, density), unsafe.Pointer(&e)) {
 		return failed("change the monitor", e)
 	}
-	return nil
+	return writeMonitorSize(h.m.dir(), w, height, density)
+}
+
+func monitor(w, height, density int) objc.ID {
+	return with("VZMacGraphicsDisplayConfiguration", "initWithWidthInPixels:heightInPixels:pixelsPerInch:", w, height, density)
 }
 
 // do runs one command of QMP. Those that QEMU does not have start with niwa.
