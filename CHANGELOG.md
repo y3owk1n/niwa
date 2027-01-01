@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.3.0](https://github.com/y3owk1n/niwa/compare/v0.2.1...v0.3.0) (2027-01-01)
+
+
+### Features
+
+* save the system log when a check fails on Linux ([#212](https://github.com/y3owk1n/niwa/issues/212)) ([1e87c4a](https://github.com/y3owk1n/niwa/commit/1e87c4a6987eac5281edbff844c03a0466a36888))
+* start a macOS app by its name ([#201](https://github.com/y3owk1n/niwa/issues/201)) ([c1ad06f](https://github.com/y3owk1n/niwa/commit/c1ad06f00525878b08978f0e56a65b41f4b2f768))
+* test tools on macOS ([#198](https://github.com/y3owk1n/niwa/issues/198)) ([096d443](https://github.com/y3owk1n/niwa/commit/096d4432c5d47c2035e7bd16503a649cbaf65fae))
+
+
+### Bug Fixes
+
+* change the size of a macOS screen just after a reset ([#205](https://github.com/y3owk1n/niwa/issues/205)) ([f3b451a](https://github.com/y3owk1n/niwa/commit/f3b451a15385d7b37998c0b3277ecfd5842bf7a4))
+* keep a Mac from locking while it tests macOS ([#203](https://github.com/y3owk1n/niwa/issues/203)) ([5e10083](https://github.com/y3owk1n/niwa/commit/5e10083a4e6cc90a2f8ca2b584e2e611295b77de))
+* keep the screen of a macOS machine after a reset ([#210](https://github.com/y3owk1n/niwa/issues/210)) ([d5d1f9e](https://github.com/y3owk1n/niwa/commit/d5d1f9e720b65e3302607599ecad5f6fc4272053))
+* say that only two macOS machines can run ([#206](https://github.com/y3owk1n/niwa/issues/206)) ([68532c7](https://github.com/y3owk1n/niwa/commit/68532c7b0ce08ca141fb6f86d4339576c9f48efb))
+* try a dropped download again during a build ([#211](https://github.com/y3owk1n/niwa/issues/211)) ([397c49a](https://github.com/y3owk1n/niwa/commit/397c49a22f133e1c7c20abdfd183905c2c65c3f5))
+
+
+### Performance Improvements
+
+* notice sooner that a window is open ([#193](https://github.com/y3owk1n/niwa/issues/193)) ([3ead620](https://github.com/y3owk1n/niwa/commit/3ead6201e927038ed86988e2e563004336f18fa0))
+* start a copy of a macOS machine a minute sooner ([#204](https://github.com/y3owk1n/niwa/issues/204)) ([c6c3267](https://github.com/y3owk1n/niwa/commit/c6c326765a8257867c2a8881fac8961866a64335))
+
 ## [0.2.1](https://github.com/y3owk1n/niwa/compare/v0.2.0...v0.2.1) (2026-12-31)
 
 
