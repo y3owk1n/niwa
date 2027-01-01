@@ -96,6 +96,9 @@ func (e mac) running() bool {
 func (e mac) boot(how ...string) error {
 	for end := time.Now().Add(20 * time.Second); ; time.Sleep(300 * time.Millisecond) {
 		err := e.bootOnce(how...)
+		if err != nil && strings.Contains(err.Error(), "exceeds the limit") {
+			return errors.New("two macOS machines run on this Mac already, and macOS allows no more, turn one off with: niwa down MACHINE")
+		}
 		if err == nil || !strings.Contains(err.Error(), "Failed to lock") || time.Now().After(end) {
 			return err
 		}
